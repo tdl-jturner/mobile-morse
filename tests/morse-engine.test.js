@@ -30,10 +30,17 @@ test('parseCharacterSet deduplicates, uppercases, filters invalid chars, and exp
   assert.deepEqual(prosigns, ['+', '%', '=', '(', '&', '*', '<']);
 });
 
-test('computeIcrTargetMs scales with WPM using PARIS dit length', () => {
-  assert.equal(engine.computeIcrTargetMs(20, 10), 600);
-  assert.equal(engine.computeIcrTargetMs(30, 10), 400);
-  assert.equal(engine.computeIcrTargetMs(25, 8), 384);
+test('computeIcrTargetMs computes independent PARIS character slot from ICR WPM target', () => {
+  assert.equal(engine.computeIcrTargetMs(20), 600);
+  assert.equal(engine.computeIcrTargetMs(25), 480);
+  assert.equal(engine.computeIcrTargetMs(30), 400);
+});
+
+test('computeFarnsworthDelayMs follows ARRL PARIS Farnsworth formula and clamps to charWpm', () => {
+  assert.equal(audio.computeFarnsworthDelayMs(20, 20), 180);
+  assert.equal(audio.computeFarnsworthDelayMs(20, 15), 338);
+  assert.equal(audio.computeFarnsworthDelayMs(20, 10), 654);
+  assert.equal(audio.computeFarnsworthDelayMs(15, 25), 240);
 });
 
 test('normalizeAnswerChar accepts any single non-whitespace printable char and rejects whitespace/empty', () => {
@@ -211,7 +218,7 @@ test('setActiveChars rejects fewer than 2 valid chars and preserves prior stats'
   assert.equal(state.charStats.K.accScore, 5);
 });
 
-test('validateImportPayload clamps accScore/recentRts, migrates legacy emaRtMs & icrTargetMs, rejects bad JSON', () => {
+test('validateImportPayload clamps accScore/recentRts, migrates legacy emaRtMs/icrTargetDits/icrTargetMs, rejects bad JSON', () => {
   assert.equal(storage.validateImportPayload('{bad json').ok, false);
   assert.equal(storage.validateImportPayload(JSON.stringify({ app: 'cwmobile-icr' })).ok, false);
 
@@ -220,11 +227,11 @@ test('validateImportPayload clamps accScore/recentRts, migrates legacy emaRtMs &
     version: 1,
     settings: {
       wpm: 999,
+      farnsworthWpm: 999,
       frequency: 50,
       riseTimeMs: 40,
       volume: 2.5,
-      interCharDelayMs: 5,
-      icrTargetDits: 99,
+      icrTargetWpm: 99,
       statsSort: 'timing'
     },
     progress: {
@@ -239,11 +246,11 @@ test('validateImportPayload clamps accScore/recentRts, migrates legacy emaRtMs &
 
   assert.equal(valid.ok, true);
   assert.equal(valid.settings.wpm, 45);
+  assert.equal(valid.settings.farnsworthWpm, 45);
   assert.equal(valid.settings.frequency, 350);
   assert.equal(valid.settings.riseTimeMs, 15);
   assert.equal(valid.settings.volume, 1);
-  assert.equal(valid.settings.interCharDelayMs, 100);
-  assert.equal(valid.settings.icrTargetDits, 16);
+  assert.equal(valid.settings.icrTargetWpm, 45);
   assert.equal(valid.settings.statsSort, 'timing');
   assert.equal(valid.progress.charStats.K.accScore, 5);
   assert.equal(valid.progress.charStats.K.recentRts.length, 10);
@@ -252,14 +259,23 @@ test('validateImportPayload clamps accScore/recentRts, migrates legacy emaRtMs &
   assert.deepEqual(valid.progress.charStats.M.recentRts, [420]);
   assert.equal(valid.progress.charStats.M.avgRtMs, 420);
 
-  const migrated = storage.validateImportPayload(JSON.stringify({
+  const migratedDits = storage.validateImportPayload(JSON.stringify({
+    app: 'cwmobile-icr',
+    version: 1,
+    settings: { wpm: 20, icrTargetDits: 8 },
+    progress: { activeChars: ['K', 'M'] }
+  }));
+  assert.equal(migratedDits.ok, true);
+  assert.equal(migratedDits.settings.icrTargetWpm, 25);
+
+  const migratedMs = storage.validateImportPayload(JSON.stringify({
     app: 'cwmobile-icr',
     version: 1,
     settings: { wpm: 20, icrTargetMs: 480 },
     progress: { activeChars: ['K', 'M'] }
   }));
-  assert.equal(migrated.ok, true);
-  assert.equal(migrated.settings.icrTargetDits, 8);
+  assert.equal(migratedMs.ok, true);
+  assert.equal(migratedMs.settings.icrTargetWpm, 25);
 });
 
 test('playErrorBuzz runs safely in headless env and errorBuzzOnMiss defaults true', () => {

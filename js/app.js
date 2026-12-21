@@ -66,12 +66,12 @@
     btnApplyCharset: document.getElementById('btn-apply-charset'),
     charsetError: document.getElementById('charset-error'),
     charsetPicker: document.getElementById('charset-picker'),
-    settingIcrDits: document.getElementById('setting-icr-dits'),
+    settingIcrWpm: document.getElementById('setting-icr-wpm'),
     valIcrTarget: document.getElementById('val-icr-target'),
     settingWpm: document.getElementById('setting-wpm'),
     valWpm: document.getElementById('val-wpm'),
-    settingDelay: document.getElementById('setting-delay'),
-    valDelay: document.getElementById('val-delay'),
+    settingFarnsworth: document.getElementById('setting-farnsworth'),
+    valFarnsworth: document.getElementById('val-farnsworth'),
     settingAutoReplay: document.getElementById('setting-auto-replay'),
     settingFreq: document.getElementById('setting-freq'),
     valFreq: document.getElementById('val-freq'),
@@ -116,7 +116,11 @@
   }
 
   function getIcrTargetMs() {
-    return engine.computeIcrTargetMs(settings.wpm, settings.icrTargetDits);
+    return engine.computeIcrTargetMs(settings.icrTargetWpm);
+  }
+
+  function getFarnsworthDelayMs() {
+    return audio.computeFarnsworthDelayMs(settings.wpm, settings.farnsworthWpm);
   }
 
   function setFeedback(kind, mainText, subText, statusLabel) {
@@ -153,7 +157,7 @@
   function updateMetrics() {
     var s = state.session;
     el.activeCountBadge.textContent = state.activeChars.length + ' chars';
-    el.statConfig.textContent = settings.wpm + ' WPM · ≤' + getIcrTargetMs() + 'ms';
+    el.statConfig.textContent = settings.wpm + '/' + settings.farnsworthWpm + ' WPM · ICR ' + settings.icrTargetWpm;
     el.statStreak.textContent = String(s.streak);
 
     if (s.rtCount > 0) {
@@ -449,12 +453,13 @@
   }
 
   function syncSettingsUI() {
-    el.settingIcrDits.value = String(settings.icrTargetDits);
-    el.valIcrTarget.textContent = settings.icrTargetDits + ' dits · ' + getIcrTargetMs() + ' ms';
+    el.settingIcrWpm.value = String(settings.icrTargetWpm);
+    el.valIcrTarget.textContent = settings.icrTargetWpm + ' WPM · ' + getIcrTargetMs() + ' ms';
     el.settingWpm.value = String(settings.wpm);
     el.valWpm.textContent = settings.wpm + ' WPM';
-    el.settingDelay.value = String(settings.interCharDelayMs);
-    el.valDelay.textContent = settings.interCharDelayMs + ' ms';
+    el.settingFarnsworth.max = String(settings.wpm);
+    el.settingFarnsworth.value = String(settings.farnsworthWpm);
+    el.valFarnsworth.textContent = settings.farnsworthWpm + ' WPM · ' + getFarnsworthDelayMs() + ' ms';
     el.settingAutoReplay.checked = settings.autoReplayOnMiss;
     el.settingFreq.value = String(settings.frequency);
     el.valFreq.textContent = settings.frequency + ' Hz';
@@ -588,7 +593,7 @@
     persist();
     updateControlButtons();
 
-    scheduleNextPrompt(Math.max(settings.interCharDelayMs, 800));
+    scheduleNextPrompt(Math.max(getFarnsworthDelayMs(), 800));
   }
 
   function handleCharacterInput(raw) {
@@ -633,7 +638,7 @@
       updateMetrics();
       persist();
       updateControlButtons();
-      scheduleNextPrompt(settings.interCharDelayMs);
+      scheduleNextPrompt(getFarnsworthDelayMs());
     } else {
       setFeedback(
         'miss',
@@ -806,9 +811,9 @@
   });
 
   // Settings sliders & toggles
-  el.settingIcrDits.addEventListener('input', function () {
-    settings.icrTargetDits = Number(el.settingIcrDits.value);
-    el.valIcrTarget.textContent = settings.icrTargetDits + ' dits · ' + getIcrTargetMs() + ' ms';
+  el.settingIcrWpm.addEventListener('input', function () {
+    settings.icrTargetWpm = Number(el.settingIcrWpm.value);
+    el.valIcrTarget.textContent = settings.icrTargetWpm + ' WPM · ' + getIcrTargetMs() + ' ms';
     updateMetrics();
     updateRtMeter(null);
     if (activeView === 'stats') renderStats();
@@ -818,16 +823,20 @@
   el.settingWpm.addEventListener('input', function () {
     settings.wpm = Number(el.settingWpm.value);
     el.valWpm.textContent = settings.wpm + ' WPM';
-    el.valIcrTarget.textContent = settings.icrTargetDits + ' dits · ' + getIcrTargetMs() + ' ms';
+    el.settingFarnsworth.max = String(settings.wpm);
+    if (settings.farnsworthWpm > settings.wpm) {
+      settings.farnsworthWpm = settings.wpm;
+      el.settingFarnsworth.value = String(settings.farnsworthWpm);
+    }
+    el.valFarnsworth.textContent = settings.farnsworthWpm + ' WPM · ' + getFarnsworthDelayMs() + ' ms';
     updateMetrics();
-    updateRtMeter(null);
-    if (activeView === 'stats') renderStats();
     persist();
   });
 
-  el.settingDelay.addEventListener('input', function () {
-    settings.interCharDelayMs = Number(el.settingDelay.value);
-    el.valDelay.textContent = settings.interCharDelayMs + ' ms';
+  el.settingFarnsworth.addEventListener('input', function () {
+    settings.farnsworthWpm = Math.min(settings.wpm, Number(el.settingFarnsworth.value));
+    el.valFarnsworth.textContent = settings.farnsworthWpm + ' WPM · ' + getFarnsworthDelayMs() + ' ms';
+    updateMetrics();
     persist();
   });
 

@@ -13,11 +13,11 @@
 
   const DEFAULT_SETTINGS = {
     wpm: 20,
+    farnsworthWpm: 15,
     frequency: 600,
     riseTimeMs: 5,
     volume: 0.7,
-    interCharDelayMs: 300,
-    icrTargetDits: 10,
+    icrTargetWpm: 20,
     autoReplayOnMiss: true,
     errorBuzzOnMiss: true,
     statsSort: 'set'
@@ -34,11 +34,17 @@
   function sanitizeSettings(raw) {
     var src = (raw && typeof raw === 'object') ? raw : {};
     var wpm = Math.round(clamp(src.wpm, 10, 45, DEFAULT_SETTINGS.wpm));
-    var icrTargetDits = DEFAULT_SETTINGS.icrTargetDits;
-    if (typeof src.icrTargetDits === 'number' && isFinite(src.icrTargetDits)) {
-      icrTargetDits = Math.round(clamp(src.icrTargetDits, 5, 16, DEFAULT_SETTINGS.icrTargetDits));
+    var farnsworthWpm = (typeof src.farnsworthWpm === 'number' && isFinite(src.farnsworthWpm))
+      ? Math.round(clamp(src.farnsworthWpm, 5, wpm, Math.min(wpm, DEFAULT_SETTINGS.farnsworthWpm)))
+      : Math.min(wpm, DEFAULT_SETTINGS.farnsworthWpm);
+
+    var icrTargetWpm = DEFAULT_SETTINGS.icrTargetWpm;
+    if (typeof src.icrTargetWpm === 'number' && isFinite(src.icrTargetWpm)) {
+      icrTargetWpm = Math.round(clamp(src.icrTargetWpm, 5, 45, DEFAULT_SETTINGS.icrTargetWpm));
+    } else if (typeof src.icrTargetDits === 'number' && isFinite(src.icrTargetDits) && src.icrTargetDits > 0) {
+      icrTargetWpm = Math.round(clamp((wpm * 10) / src.icrTargetDits, 5, 45, DEFAULT_SETTINGS.icrTargetWpm));
     } else if (typeof src.icrTargetMs === 'number' && isFinite(src.icrTargetMs) && src.icrTargetMs > 0) {
-      icrTargetDits = Math.round(clamp(src.icrTargetMs / (1200 / wpm), 5, 16, DEFAULT_SETTINGS.icrTargetDits));
+      icrTargetWpm = Math.round(clamp(12000 / src.icrTargetMs, 5, 45, DEFAULT_SETTINGS.icrTargetWpm));
     }
 
     var statsSort = VALID_STATS_SORTS.indexOf(src.statsSort) !== -1
@@ -47,11 +53,11 @@
 
     return {
       wpm: wpm,
+      farnsworthWpm: farnsworthWpm,
       frequency: Math.round(clamp(src.frequency, 350, 1000, DEFAULT_SETTINGS.frequency)),
       riseTimeMs: Math.round(clamp(src.riseTimeMs, 2, 15, DEFAULT_SETTINGS.riseTimeMs)),
       volume: Math.round(clamp(src.volume, 0, 1, DEFAULT_SETTINGS.volume) * 100) / 100,
-      interCharDelayMs: Math.round(clamp(src.interCharDelayMs, 100, 1500, DEFAULT_SETTINGS.interCharDelayMs)),
-      icrTargetDits: icrTargetDits,
+      icrTargetWpm: icrTargetWpm,
       autoReplayOnMiss: typeof src.autoReplayOnMiss === 'boolean' ? src.autoReplayOnMiss : DEFAULT_SETTINGS.autoReplayOnMiss,
       errorBuzzOnMiss: typeof src.errorBuzzOnMiss === 'boolean' ? src.errorBuzzOnMiss : DEFAULT_SETTINGS.errorBuzzOnMiss,
       statsSort: statsSort

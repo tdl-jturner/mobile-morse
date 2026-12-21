@@ -12,12 +12,11 @@
   const ACC_WRONG_DELTA = -2;
   const RT_WINDOW_SIZE = 10;
   const DEFAULT_ICR_TARGET_MS = 600;
-  const DEFAULT_ICR_TARGET_DITS = 10;
+  const DEFAULT_ICR_TARGET_WPM = 20;
 
-  function computeIcrTargetMs(wpm, icrTargetDits) {
-    var safeWpm = Math.max(5, Math.min(60, Number(wpm) || 20));
-    var safeDits = Math.max(4, Math.min(20, Number(icrTargetDits) || DEFAULT_ICR_TARGET_DITS));
-    return Math.round((1200 / safeWpm) * safeDits);
+  function computeIcrTargetMs(icrTargetWpm) {
+    var safeWpm = Math.max(5, Math.min(60, Number(icrTargetWpm) || DEFAULT_ICR_TARGET_WPM));
+    return Math.round(12000 / safeWpm);
   }
 
   function computeRollingAvg(rts) {
@@ -437,7 +436,7 @@
     ACC_WRONG_DELTA: ACC_WRONG_DELTA,
     RT_WINDOW_SIZE: RT_WINDOW_SIZE,
     DEFAULT_ICR_TARGET_MS: DEFAULT_ICR_TARGET_MS,
-    DEFAULT_ICR_TARGET_DITS: DEFAULT_ICR_TARGET_DITS,
+    DEFAULT_ICR_TARGET_WPM: DEFAULT_ICR_TARGET_WPM,
     computeIcrTargetMs: computeIcrTargetMs,
     computeRollingAvg: computeRollingAvg,
     computeSelectionWeight: computeSelectionWeight,

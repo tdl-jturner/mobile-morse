@@ -59,7 +59,7 @@
           </div>
           <div class="metric-card metric-card-wide">
             <span class="metric-label">Config</span>
-            <span id="stat-config" class="metric-value">20 WPM · ≤600ms</span>
+            <span id="stat-config" class="metric-value">20/15 WPM · ICR 20</span>
           </div>
         </section>
 
@@ -203,9 +203,9 @@
         <section class="settings-group">
           <h3 class="settings-heading">ICR &amp; Drill</h3>
 
-          <label class="slider-row" for="setting-icr-dits">
-            <span class="slider-label">ICR Target (WPM-scaled) <span id="val-icr-target" class="slider-val">10 dits · 600 ms</span></span>
-            <input id="setting-icr-dits" type="range" min="5" max="16" step="1" value="10">
+          <label class="slider-row" for="setting-icr-wpm">
+            <span class="slider-label">ICR WPM Target <span id="val-icr-target" class="slider-val">20 WPM · 600 ms</span></span>
+            <input id="setting-icr-wpm" type="range" min="5" max="45" step="1" value="20">
           </label>
 
           <label class="slider-row" for="setting-wpm">
@@ -213,9 +213,9 @@
             <input id="setting-wpm" type="range" min="10" max="45" step="1" value="20">
           </label>
 
-          <label class="slider-row" for="setting-delay">
-            <span class="slider-label">Inter-Character Delay <span id="val-delay" class="slider-val">300 ms</span></span>
-            <input id="setting-delay" type="range" min="100" max="1500" step="25" value="300">
+          <label class="slider-row" for="setting-farnsworth">
+            <span class="slider-label">Farnsworth <span id="val-farnsworth" class="slider-val">15 WPM · 338 ms</span></span>
+            <input id="setting-farnsworth" type="range" min="5" max="20" step="1" value="15">
           </label>
 
           <label class="toggle-row" for="setting-auto-replay">
@@ -274,7 +274,7 @@
       <div class="modal-body help-copy">
         <p><strong>Instant Character Recognition (ICR)</strong> trains your brain to map a Morse sound directly to a keystroke without counting dits and dahs.</p>
         <ul class="help-list">
-          <li>Reaction time is measured from the moment the character finishes playing to your keystroke. The ICR target scales automatically with WPM (<code>dits × 1200 / WPM</code>).</li>
+          <li>Reaction time is measured from the moment the character finishes playing to your keystroke. Your <strong>ICR WPM Target</strong> is independent of character speed (<code>12000 / ICR WPM</code> ms), and <strong>Farnsworth WPM</strong> sets the ARRL PARIS spacing between characters.</li>
           <li><strong>5-point accuracy scale</strong>: every character starts at <code>3/5</code>. Each right answer adds <strong>+1</strong> (capped at <code>5/5</code>); each wrong answer or skip subtracts <strong>−2</strong> (floored at <code>0/5</code>).</li>
           <li><strong>Rolling average speed</strong>: tracks the mean of each character's last 10 clean copies, separate from its accuracy score.</li>
           <li><strong>Adaptive frequency</strong>: worse characters appear much more often — accuracy deficits carry the strongest boost, and slower rolling averages get a secondary boost. Check the <strong>Stats</strong> tab for separate Accuracy and Timing rankings.</li>

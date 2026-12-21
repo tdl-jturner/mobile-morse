@@ -5,6 +5,15 @@
     ? require('./morse-data.js')
     : (global.CWMachine && global.CWMachine.data);
 
+  function computeFarnsworthDelayMs(charWpm, farnsworthWpm) {
+    var c = Math.max(5, Math.min(60, Number(charWpm) || 20));
+    var s = Math.max(5, Math.min(c, Number(farnsworthWpm) || c));
+    // ARRL PARIS Farnsworth timing: ta = (60*c - 37.2*s) / (c*s), tc = (3/19)*ta
+    var ta = (60 * c - 37.2 * s) / (c * s);
+    var tc = (3 / 19) * ta;
+    return Math.round(tc * 1000);
+  }
+
   function buildMorseSchedule(pattern, wpm, riseTimeMs) {
     var safeWpm = Math.max(5, Math.min(60, Number(wpm) || 20));
     var safeRiseMs = Math.max(0, Number(riseTimeMs) || 5);
@@ -297,6 +306,7 @@
   };
 
   const api = {
+    computeFarnsworthDelayMs: computeFarnsworthDelayMs,
     buildMorseSchedule: buildMorseSchedule,
     MorseAudioSynth: MorseAudioSynth
   };
