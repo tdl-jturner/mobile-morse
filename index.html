@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#0d1117">
+  <meta name="description" content="Adaptive Morse code Instant Character Recognition (ICR) trainer with customizable character sets and instant feedback.">
+  <title>CW Morse Machine — ICR</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="stylesheet" href="css/styles.css">
+  <script defer src="js/morse-data.js"></script>
+  <script defer src="js/morse-engine.js"></script>
+  <script defer src="js/audio-synth.js"></script>
+  <script defer src="js/storage.js"></script>
+  <script defer src="js/app.js"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="app-header">
+      <div class="brand">
+        <h1 class="brand-title">CW Morse Machine</h1>
+        <span class="badge badge-accent">ICR</span>
+        <span id="active-count-badge" class="badge badge-muted">26 chars</span>
+      </div>
+      <div class="header-actions">
+        <button id="btn-open-settings" class="icon-btn" type="button" aria-label="Open settings" title="Settings">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="3"></circle>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+          </svg>
+        </button>
+        <button id="btn-open-help" class="icon-btn" type="button" aria-label="Open help" title="Help">?</button>
+      </div>
+    </header>
+
+    <nav id="view-tabs" class="view-tabs" role="tablist" aria-label="View switcher">
+      <button id="tab-practice" class="view-tab is-active" type="button" role="tab" aria-selected="true" aria-controls="view-practice">Practice</button>
+      <button id="tab-stats" class="view-tab" type="button" role="tab" aria-selected="false" aria-controls="view-stats">Stats</button>
+    </nav>
+
+    <main>
+      <div id="view-practice" class="practice-view" role="tabpanel" aria-labelledby="tab-practice">
+        <section class="metrics-strip" aria-label="Live ICR metrics">
+          <div class="metric-card">
+            <span class="metric-label">Avg RT</span>
+            <span id="stat-avg-rt" class="metric-value">—</span>
+          </div>
+          <div class="metric-card">
+            <span class="metric-label">ICR Rate</span>
+            <span id="stat-icr-rate" class="metric-value">—</span>
+          </div>
+          <div class="metric-card">
+            <span class="metric-label">Accuracy</span>
+            <span id="stat-accuracy" class="metric-value">—</span>
+          </div>
+          <div class="metric-card">
+            <span class="metric-label">Streak</span>
+            <span id="stat-streak" class="metric-value">0</span>
+          </div>
+          <div class="metric-card metric-card-wide">
+            <span class="metric-label">Config</span>
+            <span id="stat-config" class="metric-value">20 WPM · ≤600ms</span>
+          </div>
+        </section>
+
+        <section id="drill-stage" class="drill-stage" aria-live="polite">
+          <div class="status-row">
+            <span id="signal-lamp" class="signal-lamp" aria-hidden="true"></span>
+            <span id="status-text" class="status-text">Ready</span>
+          </div>
+
+          <div id="feedback-display" class="feedback-display feedback-idle">
+            <div id="feedback-main" class="feedback-main">Press Start</div>
+            <div id="feedback-sub" class="feedback-sub">Space repeats · Enter skips &amp; reveals</div>
+          </div>
+
+          <div id="rt-meter-wrap" class="rt-meter-wrap">
+            <div class="rt-meter-track">
+              <div id="rt-meter-fill" class="rt-meter-fill"></div>
+              <div id="rt-meter-target" class="rt-meter-target" title="ICR target"></div>
+            </div>
+            <div class="rt-meter-labels">
+              <span>0 ms</span>
+              <span id="rt-meter-target-label">Target 600 ms</span>
+              <span id="rt-meter-max-label">1200 ms</span>
+            </div>
+          </div>
+
+          <div class="input-row">
+            <input
+              id="key-input"
+              class="key-input"
+              type="text"
+              inputmode="text"
+              autocomplete="off"
+              autocapitalize="off"
+              autocorrect="off"
+              spellcheck="false"
+              enterkeyhint="next"
+              aria-label="Type the Morse character you hear"
+              placeholder="Tap to type answer (Space = repeat, Enter = skip)"
+            >
+          </div>
+
+          <div class="control-row">
+            <button id="btn-toggle-run" class="btn btn-primary" type="button">Start</button>
+            <button id="btn-replay" class="btn btn-secondary" type="button" disabled>Replay <kbd>Space</kbd></button>
+            <button id="btn-skip" class="btn btn-secondary" type="button" disabled>Skip <kbd>Enter</kbd></button>
+            <button id="btn-charset" class="btn btn-ghost" type="button">Char Set</button>
+          </div>
+        </section>
+      </div>
+
+      <section id="view-stats" class="stats-view" role="tabpanel" aria-labelledby="tab-stats" hidden>
+        <div class="ranking-card">
+          <div class="ranking-card-head">
+            <h2 class="section-title">Accuracy Rankings</h2>
+            <span class="ranking-meta">5-point scale · +1 right, −2 wrong</span>
+          </div>
+          <div class="ranking-cols">
+            <div class="ranking-col">
+              <h3 class="ranking-col-title is-good">Best Accuracy</h3>
+              <div id="rank-acc-best" class="ranking-list"></div>
+            </div>
+            <div class="ranking-col">
+              <h3 class="ranking-col-title is-bad">Worst Accuracy</h3>
+              <div id="rank-acc-worst" class="ranking-list"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="ranking-card">
+          <div class="ranking-card-head">
+            <h2 class="section-title">Timing Rankings</h2>
+            <span class="ranking-meta">Rolling avg · last 10 clean copies</span>
+          </div>
+          <div class="ranking-cols">
+            <div class="ranking-col">
+              <h3 class="ranking-col-title is-good">Fastest</h3>
+              <div id="rank-rt-best" class="ranking-list"></div>
+            </div>
+            <div class="ranking-col">
+              <h3 class="ranking-col-title is-bad">Slowest</h3>
+              <div id="rank-rt-worst" class="ranking-list"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="ranking-card">
+          <div class="ranking-card-head">
+            <div>
+              <h2 class="section-title">All Active Characters</h2>
+              <div id="stats-summary" class="ranking-meta">Tap any character to hear its CW tone</div>
+            </div>
+            <button id="btn-stats-sort" class="btn btn-ghost btn-sm" type="button">Sort: Set Order</button>
+          </div>
+          <div id="stats-all-list" class="stats-all-grid"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Settings Modal -->
+  <div id="settings-modal" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="settings-title">
+    <div class="modal-panel">
+      <div class="modal-header">
+        <h2 id="settings-title" class="modal-title">Settings</h2>
+        <button id="btn-close-settings" class="icon-btn" type="button" aria-label="Close settings">✕</button>
+      </div>
+
+      <div class="modal-body">
+        <section id="charset-section" class="settings-group">
+          <h3 class="settings-heading">Character Set</h3>
+          <p class="settings-hint">Choose any 2 or more Morse characters to drill. Progress &amp; reaction times are preserved per character.</p>
+
+          <div class="preset-row">
+            <button class="chip-btn" type="button" data-preset="letters">A–Z</button>
+            <button class="chip-btn" type="button" data-preset="numbers">0–9</button>
+            <button class="chip-btn" type="button" data-preset="alphanumeric">A–Z + 0–9</button>
+            <button class="chip-btn" type="button" data-preset="punctuation">.,?/</button>
+            <button class="chip-btn" type="button" data-preset="prosigns">Prosigns</button>
+            <button class="chip-btn" type="button" data-preset="all">All 47</button>
+          </div>
+
+          <div class="charset-input-row">
+            <input
+              id="charset-input"
+              class="text-input"
+              type="text"
+              autocomplete="off"
+              autocapitalize="characters"
+              spellcheck="false"
+              aria-label="Custom character set"
+              placeholder="e.g. KMRSU or <AR><SK><BT>"
+            >
+            <button id="btn-apply-charset" class="btn btn-primary btn-sm" type="button">Apply</button>
+          </div>
+          <div id="charset-error" class="inline-message" aria-live="polite"></div>
+
+          <div id="charset-picker" class="charset-picker" aria-label="Toggle individual characters"></div>
+        </section>
+
+        <section class="settings-group">
+          <h3 class="settings-heading">ICR &amp; Drill</h3>
+
+          <label class="slider-row" for="setting-icr-dits">
+            <span class="slider-label">ICR Target (WPM-scaled) <span id="val-icr-target" class="slider-val">10 dits · 600 ms</span></span>
+            <input id="setting-icr-dits" type="range" min="5" max="16" step="1" value="10">
+          </label>
+
+          <label class="slider-row" for="setting-wpm">
+            <span class="slider-label">Character Speed <span id="val-wpm" class="slider-val">20 WPM</span></span>
+            <input id="setting-wpm" type="range" min="10" max="45" step="1" value="20">
+          </label>
+
+          <label class="slider-row" for="setting-delay">
+            <span class="slider-label">Inter-Character Delay <span id="val-delay" class="slider-val">300 ms</span></span>
+            <input id="setting-delay" type="range" min="100" max="1500" step="25" value="300">
+          </label>
+
+          <label class="toggle-row" for="setting-auto-replay">
+            <input id="setting-auto-replay" type="checkbox" checked>
+            <span>Auto-replay character on miss</span>
+          </label>
+        </section>
+
+        <section class="settings-group">
+          <h3 class="settings-heading">Audio</h3>
+
+          <label class="slider-row" for="setting-freq">
+            <span class="slider-label">Tone Frequency <span id="val-freq" class="slider-val">600 Hz</span></span>
+            <input id="setting-freq" type="range" min="350" max="1000" step="10" value="600">
+          </label>
+
+          <label class="slider-row" for="setting-rise">
+            <span class="slider-label">Rise / Fall Time <span id="val-rise" class="slider-val">5 ms</span></span>
+            <input id="setting-rise" type="range" min="2" max="15" step="1" value="5">
+          </label>
+
+          <label class="slider-row" for="setting-volume">
+            <span class="slider-label">Volume <span id="val-volume" class="slider-val">70%</span></span>
+            <input id="setting-volume" type="range" min="0" max="100" step="5" value="70">
+          </label>
+
+          <label class="toggle-row" for="setting-error-buzz">
+            <input id="setting-error-buzz" type="checkbox" checked>
+            <span>Failure buzzer on wrong answer</span>
+          </label>
+
+          <button id="btn-test-tone" class="btn btn-secondary btn-sm" type="button">Test Tone (Q)</button>
+        </section>
+
+        <section class="settings-group">
+          <h3 class="settings-heading">Progress &amp; Data</h3>
+          <div class="data-btn-row">
+            <button id="btn-export-data" class="btn btn-secondary btn-sm" type="button">Export JSON</button>
+            <button id="btn-import-data" class="btn btn-secondary btn-sm" type="button">Import JSON</button>
+            <button id="btn-reset-data" class="btn btn-danger btn-sm" type="button">Reset Stats</button>
+            <input id="import-file-input" type="file" accept="application/json,.json" hidden>
+          </div>
+          <div id="data-status" class="inline-message" aria-live="polite"></div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <!-- Help Modal -->
+  <div id="help-modal" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="help-title">
+    <div class="modal-panel modal-panel-sm">
+      <div class="modal-header">
+        <h2 id="help-title" class="modal-title">How ICR Training Works</h2>
+        <button id="btn-close-help" class="icon-btn" type="button" aria-label="Close help">✕</button>
+      </div>
+      <div class="modal-body help-copy">
+        <p><strong>Instant Character Recognition (ICR)</strong> trains your brain to map a Morse sound directly to a keystroke without counting dits and dahs.</p>
+        <ul class="help-list">
+          <li>Reaction time is measured from the moment the character finishes playing to your keystroke. The ICR target scales automatically with WPM (<code>dits × 1200 / WPM</code>).</li>
+          <li><strong>5-point accuracy scale</strong>: every character starts at <code>3/5</code>. Each right answer adds <strong>+1</strong> (capped at <code>5/5</code>); each wrong answer or skip subtracts <strong>−2</strong> (floored at <code>0/5</code>).</li>
+          <li><strong>Rolling average speed</strong>: tracks the mean of each character's last 10 clean copies, separate from its accuracy score.</li>
+          <li><strong>Adaptive frequency</strong>: worse characters appear much more often — accuracy deficits carry the strongest boost, and slower rolling averages get a secondary boost. Check the <strong>Stats</strong> tab for separate Accuracy and Timing rankings.</li>
+          <li><strong>Miss / Skip</strong>: wrong answers buzz and keep the character hidden so you can retype it right away (press <code>Enter</code> to skip &amp; reveal it).</li>
+        </ul>
+
+        <h3 class="settings-heading">Prosign Keys</h3>
+        <div class="shortcut-table">
+          <div><kbd>=</kbd></div><div>BT — Break (<code>− · · · −</code>)</div>
+          <div><kbd>+</kbd></div><div>AR — End of message (<code>· − · − ·</code>)</div>
+          <div><kbd>%</kbd></div><div>SK — End of contact (<code>· · · − · −</code>)</div>
+          <div><kbd>(</kbd></div><div>KN — Named station only (<code>− · − − ·</code>)</div>
+          <div><kbd>&amp;</kbd></div><div>AS — Wait / Stand by (<code>· − · · ·</code>)</div>
+          <div><kbd>*</kbd></div><div>BK — Break-in (<code>− · · · − · −</code>)</div>
+          <div><kbd>&lt;</kbd></div><div>KA — Starting signal (<code>− · − · −</code>)</div>
+        </div>
+
+        <h3 class="settings-heading">Controls</h3>
+        <div class="shortcut-table">
+          <div><kbd>Space</kbd></div><div>Repeat current character (or Start when idle)</div>
+          <div><kbd>Enter</kbd></div><div>Skip current character &amp; show the answer</div>
+          <div><kbd>Any key</kbd></div><div>Submit your answer</div>
+          <div><kbd>Esc</kbd></div><div>Pause / Resume (or close modal)</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

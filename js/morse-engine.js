@@ -1,0 +1,462 @@
+(function (global) {
+  'use strict';
+
+  var data = (typeof module !== 'undefined' && module.exports && typeof require === 'function')
+    ? require('./morse-data.js')
+    : (global.CWMachine && global.CWMachine.data);
+
+  const MIN_ACC_SCORE = 0;
+  const MAX_ACC_SCORE = 5;
+  const INITIAL_ACC_SCORE = 3;
+  const ACC_RIGHT_DELTA = 1;
+  const ACC_WRONG_DELTA = -2;
+  const RT_WINDOW_SIZE = 10;
+  const DEFAULT_ICR_TARGET_MS = 600;
+  const DEFAULT_ICR_TARGET_DITS = 10;
+
+  function computeIcrTargetMs(wpm, icrTargetDits) {
+    var safeWpm = Math.max(5, Math.min(60, Number(wpm) || 20));
+    var safeDits = Math.max(4, Math.min(20, Number(icrTargetDits) || DEFAULT_ICR_TARGET_DITS));
+    return Math.round((1200 / safeWpm) * safeDits);
+  }
+
+  function computeRollingAvg(rts) {
+    if (!Array.isArray(rts) || rts.length === 0) return null;
+    var sum = 0;
+    for (var i = 0; i < rts.length; i += 1) {
+      sum += rts[i];
+    }
+    return Math.round(sum / rts.length);
+  }
+
+  function createCharStat() {
+    return {
+      attempts: 0,
+      correct: 0,
+      icrHits: 0,
+      slowHits: 0,
+      misses: 0,
+      accScore: INITIAL_ACC_SCORE,
+      recentRts: [],
+      avgRtMs: null,
+      bestRtMs: null,
+      lastRtMs: null
+    };
+  }
+
+  function createSessionStats() {
+    return {
+      attempts: 0,
+      correct: 0,
+      icrHits: 0,
+      misses: 0,
+      streak: 0,
+      bestStreak: 0,
+      rtSumMs: 0,
+      rtCount: 0
+    };
+  }
+
+  function createLifetimeStats() {
+    return {
+      attempts: 0,
+      correct: 0,
+      icrHits: 0,
+      misses: 0,
+      bestStreak: 0
+    };
+  }
+
+  function createDefaultState(initialChars) {
+    var parsed = data.parseCharacterSet(
+      initialChars == null ? data.CHAR_PRESETS.letters : initialChars
+    );
+    var activeChars = parsed.length >= 2
+      ? parsed
+      : data.parseCharacterSet(data.CHAR_PRESETS.letters);
+
+    var charStats = {};
+    for (var i = 0; i < data.ALL_CHARS.length; i += 1) {
+      charStats[data.ALL_CHARS[i]] = createCharStat();
+    }
+
+    return {
+      activeChars: activeChars,
+      charStats: charStats,
+      session: createSessionStats(),
+      lifetime: createLifetimeStats(),
+      currentChar: null,
+      missedCurrent: false,
+      recentHistory: []
+    };
+  }
+
+  function ensureCharEntry(state, ch) {
+    if (!state.charStats[ch] || typeof state.charStats[ch] !== 'object') {
+      state.charStats[ch] = createCharStat();
+    } else {
+      var st = state.charStats[ch];
+      if (typeof st.accScore !== 'number' || !isFinite(st.accScore)) {
+        st.accScore = INITIAL_ACC_SCORE;
+      }
+      if (!Array.isArray(st.recentRts)) {
+        st.recentRts = [];
+      }
+    }
+  }
+
+  function setActiveChars(state, rawChars) {
+    var parsed = data.parseCharacterSet(rawChars);
+    if (parsed.length < 2) {
+      return { ok: false, error: 'Select at least 2 valid Morse characters.' };
+    }
+    for (var i = 0; i < parsed.length; i += 1) {
+      ensureCharEntry(state, parsed[i]);
+    }
+    state.activeChars = parsed;
+    state.currentChar = null;
+    state.missedCurrent = false;
+    state.recentHistory = [];
+    return { ok: true, activeChars: parsed.slice() };
+  }
+
+  function computeSelectionWeight(stat, icrTargetMs) {
+    var st = stat || createCharStat();
+    var score = Math.max(MIN_ACC_SCORE, Math.min(MAX_ACC_SCORE,
+      typeof st.accScore === 'number' && isFinite(st.accScore) ? st.accScore : INITIAL_ACC_SCORE
+    ));
+    var accDeficit = MAX_ACC_SCORE - score;
+    var accWeight = 1 + accDeficit * accDeficit * 1.4;
+
+    var speedBonus = 0;
+    var target = (typeof icrTargetMs === 'number' && isFinite(icrTargetMs) && icrTargetMs > 0)
+      ? icrTargetMs
+      : DEFAULT_ICR_TARGET_MS;
+    if (typeof st.avgRtMs === 'number' && isFinite(st.avgRtMs) && st.avgRtMs > target) {
+      var slowExcess = Math.min(2.0, (st.avgRtMs - target) / target);
+      speedBonus = slowExcess * 3.5;
+    }
+
+    return accWeight + speedBonus;
+  }
+
+  function selectNextChar(state, optionsOrRng) {
+    var rand = Math.random;
+    var icrTargetMs = DEFAULT_ICR_TARGET_MS;
+    if (typeof optionsOrRng === 'function') {
+      rand = optionsOrRng;
+    } else if (optionsOrRng && typeof optionsOrRng === 'object') {
+      if (typeof optionsOrRng.rng === 'function') rand = optionsOrRng.rng;
+      if (typeof optionsOrRng.icrTargetMs === 'number' && isFinite(optionsOrRng.icrTargetMs) && optionsOrRng.icrTargetMs > 0) {
+        icrTargetMs = optionsOrRng.icrTargetMs;
+      }
+    }
+
+    var active = state.activeChars;
+    if (!active || active.length === 0) {
+      return null;
+    }
+
+    var history = Array.isArray(state.recentHistory) ? state.recentHistory : [];
+    var last = history.length >= 1 ? history[history.length - 1] : null;
+    var prev = history.length >= 2 ? history[history.length - 2] : null;
+
+    var total = 0;
+    var scores = new Array(active.length);
+    for (var i = 0; i < active.length; i += 1) {
+      var ch = active[i];
+      ensureCharEntry(state, ch);
+      var score = computeSelectionWeight(state.charStats[ch], icrTargetMs);
+
+      if (active.length >= 3 && ch === last && ch === prev) {
+        score *= 0.10;
+      } else if (active.length >= 2 && ch === last) {
+        score *= 0.35;
+      }
+
+      scores[i] = score;
+      total += score;
+    }
+
+    var chosen = active[active.length - 1];
+    if (total > 0) {
+      var r = Math.min(Math.max(rand(), 0), 0.9999999999) * total;
+      var acc = 0;
+      for (var j = 0; j < active.length; j += 1) {
+        acc += scores[j];
+        if (r < acc) {
+          chosen = active[j];
+          break;
+        }
+      }
+    }
+
+    state.currentChar = chosen;
+    state.missedCurrent = false;
+    var nextHist = history.slice(-1);
+    nextHist.push(chosen);
+    state.recentHistory = nextHist;
+    return chosen;
+  }
+
+  function applyMissPenalty(state, target) {
+    ensureCharEntry(state, target);
+    var stat = state.charStats[target];
+
+    state.session.attempts += 1;
+    state.session.misses += 1;
+    state.session.streak = 0;
+
+    state.lifetime.attempts += 1;
+    state.lifetime.misses += 1;
+
+    stat.attempts += 1;
+    stat.misses += 1;
+    stat.accScore = Math.max(MIN_ACC_SCORE, stat.accScore + ACC_WRONG_DELTA);
+  }
+
+  function submitAnswer(state, rawInput, options) {
+    var opts = options || {};
+    var icrTargetMs = (typeof opts.icrTargetMs === 'number' && isFinite(opts.icrTargetMs) && opts.icrTargetMs > 0)
+      ? opts.icrTargetMs
+      : DEFAULT_ICR_TARGET_MS;
+    var rtMs = Math.max(0, Math.round(Number(opts.rtMs) || 0));
+
+    var typed = data.normalizeAnswerChar(rawInput);
+    if (!typed || !state.currentChar) {
+      return { ignored: true };
+    }
+
+    var target = state.currentChar;
+    ensureCharEntry(state, target);
+    var stat = state.charStats[target];
+
+    if (typed === target) {
+      if (!state.missedCurrent) {
+        var isIcr = rtMs <= icrTargetMs;
+
+        state.session.attempts += 1;
+        state.session.correct += 1;
+        state.session.streak += 1;
+        if (state.session.streak > state.session.bestStreak) {
+          state.session.bestStreak = state.session.streak;
+        }
+        state.session.rtSumMs += rtMs;
+        state.session.rtCount += 1;
+
+        state.lifetime.attempts += 1;
+        state.lifetime.correct += 1;
+        if (state.session.streak > state.lifetime.bestStreak) {
+          state.lifetime.bestStreak = state.session.streak;
+        }
+
+        stat.attempts += 1;
+        stat.correct += 1;
+        stat.accScore = Math.min(MAX_ACC_SCORE, stat.accScore + ACC_RIGHT_DELTA);
+        stat.lastRtMs = rtMs;
+        stat.bestRtMs = stat.bestRtMs === null ? rtMs : Math.min(stat.bestRtMs, rtMs);
+        stat.recentRts.push(rtMs);
+        if (stat.recentRts.length > RT_WINDOW_SIZE) {
+          stat.recentRts = stat.recentRts.slice(-RT_WINDOW_SIZE);
+        }
+        stat.avgRtMs = computeRollingAvg(stat.recentRts);
+
+        if (isIcr) {
+          state.session.icrHits += 1;
+          state.lifetime.icrHits += 1;
+          stat.icrHits += 1;
+        } else {
+          stat.slowHits += 1;
+        }
+
+        state.currentChar = null;
+        state.missedCurrent = false;
+
+        return {
+          ignored: false,
+          correct: true,
+          afterMiss: false,
+          isIcr: isIcr,
+          rtMs: rtMs,
+          avgRtMs: stat.avgRtMs,
+          accScore: stat.accScore,
+          icrTargetMs: icrTargetMs,
+          target: target,
+          typed: typed,
+          shouldAdvance: true
+        };
+      }
+
+      // Recovery hit after an earlier miss on this prompt: advance without +1 or clean RT
+      state.currentChar = null;
+      state.missedCurrent = false;
+      return {
+        ignored: false,
+        correct: true,
+        afterMiss: true,
+        isIcr: false,
+        rtMs: rtMs,
+        avgRtMs: stat.avgRtMs,
+        accScore: stat.accScore,
+        icrTargetMs: icrTargetMs,
+        target: target,
+        typed: typed,
+        shouldAdvance: true
+      };
+    }
+
+    // Incorrect answer: deduct -2 once per prompt
+    if (!state.missedCurrent) {
+      applyMissPenalty(state, target);
+      state.missedCurrent = true;
+    }
+
+    return {
+      ignored: false,
+      correct: false,
+      target: target,
+      typed: typed,
+      rtMs: rtMs,
+      accScore: stat.accScore,
+      shouldAdvance: false,
+      shouldReplay: true
+    };
+  }
+
+  function skipCurrent(state) {
+    if (!state.currentChar) {
+      return { ignored: true };
+    }
+    var target = state.currentChar;
+    if (!state.missedCurrent) {
+      applyMissPenalty(state, target);
+    }
+    state.currentChar = null;
+    state.missedCurrent = false;
+    return {
+      ignored: false,
+      skipped: true,
+      target: target,
+      shouldAdvance: true
+    };
+  }
+
+  function getCharacterRankings(state, limit, icrTargetMs) {
+    var safeLimit = (typeof limit === 'number' && limit > 0) ? Math.floor(limit) : 5;
+    var active = state.activeChars || [];
+    var all = [];
+    var untestedCount = 0;
+
+    for (var i = 0; i < active.length; i += 1) {
+      var ch = active[i];
+      ensureCharEntry(state, ch);
+      var st = state.charStats[ch];
+      var accPct = st.attempts > 0 ? Math.round((st.correct / st.attempts) * 100) : null;
+      if (st.attempts === 0) untestedCount += 1;
+      all.push({
+        char: ch,
+        index: i,
+        stat: st,
+        accScore: st.accScore,
+        avgRtMs: st.avgRtMs,
+        accPct: accPct,
+        attempts: st.attempts,
+        selectionWeight: computeSelectionWeight(st, icrTargetMs)
+      });
+    }
+
+    // Accuracy ranking (practiced characters only)
+    var practiced = all.filter(function (item) { return item.attempts > 0; });
+    practiced.sort(function (a, b) {
+      if (b.accScore !== a.accScore) return b.accScore - a.accScore;
+      var pa = a.accPct === null ? -1 : a.accPct;
+      var pb = b.accPct === null ? -1 : b.accPct;
+      if (pb !== pa) return pb - pa;
+      var ra = a.avgRtMs === null ? Infinity : a.avgRtMs;
+      var rb = b.avgRtMs === null ? Infinity : b.avgRtMs;
+      if (ra !== rb) return ra - rb;
+      return a.index - b.index;
+    });
+
+    var accWorstCount = practiced.length < 2 ? 0 : Math.min(safeLimit, Math.floor(practiced.length / 2));
+    var accBestCount = Math.min(safeLimit, practiced.length - accWorstCount);
+    var accBest = practiced.slice(0, accBestCount);
+    var accWorst = accWorstCount > 0 ? practiced.slice(practiced.length - accWorstCount).reverse() : [];
+
+    // Timing ranking (characters with at least 1 clean rolling RT only)
+    var timed = all.filter(function (item) { return item.avgRtMs !== null; });
+    timed.sort(function (a, b) {
+      if (a.avgRtMs !== b.avgRtMs) return a.avgRtMs - b.avgRtMs;
+      var ba = a.stat.bestRtMs === null ? Infinity : a.stat.bestRtMs;
+      var bb = b.stat.bestRtMs === null ? Infinity : b.stat.bestRtMs;
+      if (ba !== bb) return ba - bb;
+      if (b.accScore !== a.accScore) return b.accScore - a.accScore;
+      return a.index - b.index;
+    });
+
+    var rtWorstCount = timed.length < 2 ? 0 : Math.min(safeLimit, Math.floor(timed.length / 2));
+    var rtBestCount = Math.min(safeLimit, timed.length - rtWorstCount);
+    var rtBest = timed.slice(0, rtBestCount);
+    var rtWorst = rtWorstCount > 0 ? timed.slice(timed.length - rtWorstCount).reverse() : [];
+
+    return {
+      accuracy: {
+        best: accBest,
+        worst: accWorst,
+        totalPracticed: practiced.length
+      },
+      timing: {
+        best: rtBest,
+        worst: rtWorst,
+        totalTimed: timed.length
+      },
+      all: all,
+      untestedCount: untestedCount
+    };
+  }
+
+  function resetProgress(state) {
+    var active = state.activeChars ? state.activeChars.slice() : data.parseCharacterSet(data.CHAR_PRESETS.letters);
+    for (var i = 0; i < data.ALL_CHARS.length; i += 1) {
+      state.charStats[data.ALL_CHARS[i]] = createCharStat();
+    }
+    state.activeChars = active;
+    state.session = createSessionStats();
+    state.lifetime = createLifetimeStats();
+    state.currentChar = null;
+    state.missedCurrent = false;
+    state.recentHistory = [];
+    return state;
+  }
+
+  const api = {
+    MIN_ACC_SCORE: MIN_ACC_SCORE,
+    MAX_ACC_SCORE: MAX_ACC_SCORE,
+    INITIAL_ACC_SCORE: INITIAL_ACC_SCORE,
+    ACC_RIGHT_DELTA: ACC_RIGHT_DELTA,
+    ACC_WRONG_DELTA: ACC_WRONG_DELTA,
+    RT_WINDOW_SIZE: RT_WINDOW_SIZE,
+    DEFAULT_ICR_TARGET_MS: DEFAULT_ICR_TARGET_MS,
+    DEFAULT_ICR_TARGET_DITS: DEFAULT_ICR_TARGET_DITS,
+    computeIcrTargetMs: computeIcrTargetMs,
+    computeRollingAvg: computeRollingAvg,
+    computeSelectionWeight: computeSelectionWeight,
+    createCharStat: createCharStat,
+    createSessionStats: createSessionStats,
+    createLifetimeStats: createLifetimeStats,
+    createDefaultState: createDefaultState,
+    setActiveChars: setActiveChars,
+    selectNextChar: selectNextChar,
+    submitAnswer: submitAnswer,
+    skipCurrent: skipCurrent,
+    getCharacterRankings: getCharacterRankings,
+    resetProgress: resetProgress
+  };
+
+  global.CWMachine = global.CWMachine || {};
+  global.CWMachine.engine = api;
+
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = api;
+  }
+})(typeof window !== 'undefined' ? window : globalThis);

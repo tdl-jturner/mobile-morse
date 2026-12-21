@@ -1,0 +1,9 @@
+{
+  "name": "CW Morse Machine — ICR",
+  "short_name": "CW ICR",
+  "description": "Adaptive Morse code Instant Character Recognition (ICR) trainer with customizable character sets and instant feedback.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#0d1117",
+  "theme_color": "#0d1117"
+}
