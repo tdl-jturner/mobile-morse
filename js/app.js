@@ -566,9 +566,9 @@
   }
 
   // ===== Shared Group / Word / Callsign Helpers =====
-  function formatErrorPct(session) {
-    if (!session || session.totalChars <= 0) return '0% err';
-    return Math.min(100, Math.round((session.errorChars / session.totalChars) * 100)) + '% err';
+  function formatAccPct(session) {
+    if (!session || session.totalChars <= 0) return '—';
+    return Math.max(0, Math.round(((session.totalChars - session.errorChars) / session.totalChars) * 100)) + '% acc';
   }
 
   function renderItemDiffText(diffs) {
@@ -705,7 +705,7 @@
   }
 
   function updateCgProgress() {
-    el.cgProgress.textContent = 'Group ' + cgSession.count + ' / ' + settings.sessionLength + ' · ' + formatErrorPct(cgSession);
+    el.cgProgress.textContent = 'Group ' + cgSession.count + ' / ' + settings.sessionLength + ' · ' + formatAccPct(cgSession);
   }
 
   function updateCgControls() {
@@ -762,7 +762,7 @@
 
   // ===== MODE 3: Word Training =====
   function updateWordProgress() {
-    el.wordProgress.textContent = 'Word ' + wordSession.count + ' / ' + settings.sessionLength + ' · ' + formatErrorPct(wordSession);
+    el.wordProgress.textContent = 'Word ' + wordSession.count + ' / ' + settings.sessionLength + ' · ' + formatAccPct(wordSession);
   }
 
   function updateWordControls() {
@@ -826,7 +826,7 @@
 
   // ===== MODE 4: US Callsigns =====
   function updateCallProgress() {
-    el.callProgress.textContent = 'Call ' + callSession.count + ' / ' + settings.sessionLength + ' · ' + formatErrorPct(callSession);
+    el.callProgress.textContent = 'Call ' + callSession.count + ' / ' + settings.sessionLength + ' · ' + formatAccPct(callSession);
   }
 
   function updateCallControls() {
