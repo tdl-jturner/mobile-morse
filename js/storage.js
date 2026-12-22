@@ -27,7 +27,6 @@
     customWords: '',
     wordMaxLength: 0,
     callsignFormat: 'all',
-    sessionLength: 25,
     copyBehindCue: false
   };
 
@@ -37,7 +36,6 @@
   const VALID_WORD_SETS = ['states', 'pota', 'qso', 'custom'];
   const VALID_WORD_MAX_LENS = [0, 2, 3, 4, 5];
   const VALID_CALL_FORMATS = ['all', 'short'];
-  const VALID_SESSION_LENS = [10, 20, 25, 50];
 
   function clamp(val, min, max, fallback) {
     var num = Number(val);
@@ -77,9 +75,6 @@
     var wordMaxLength = VALID_WORD_MAX_LENS.indexOf(Number(src.wordMaxLength)) !== -1
       ? Number(src.wordMaxLength)
       : DEFAULT_SETTINGS.wordMaxLength;
-    var sessionLength = VALID_SESSION_LENS.indexOf(Number(src.sessionLength)) !== -1
-      ? Number(src.sessionLength)
-      : DEFAULT_SETTINGS.sessionLength;
 
     return {
       wpm: wpm,
@@ -97,7 +92,6 @@
       customWords: typeof src.customWords === 'string' ? src.customWords.slice(0, 4000) : '',
       wordMaxLength: wordMaxLength,
       callsignFormat: VALID_CALL_FORMATS.indexOf(src.callsignFormat) !== -1 ? src.callsignFormat : DEFAULT_SETTINGS.callsignFormat,
-      sessionLength: sessionLength,
       copyBehindCue: typeof src.copyBehindCue === 'boolean' ? src.copyBehindCue : DEFAULT_SETTINGS.copyBehindCue
     };
   }

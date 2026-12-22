@@ -260,7 +260,8 @@ test('validateImportPayload migrates legacy speed keys into effectiveWpm and ign
       practiceMode: 'words',
       wordSets: ['states', 'bogus', 'pota'],
       wordMaxLength: 3,
-      callsignFormat: 'short'
+      callsignFormat: 'short',
+      sessionLength: 25
     },
     progress: {
       activeChars: ['K', 'M'],
@@ -274,6 +275,9 @@ test('validateImportPayload migrates legacy speed keys into effectiveWpm and ign
   assert.equal('extraWordSpaces' in valid.settings, false);
   assert.equal('startDelaySec' in valid.settings, false);
   assert.equal('groupDurationSec' in valid.settings, false);
+  assert.equal('sessionLength' in valid.settings, false);
+  assert.equal('sessionLength' in storage.DEFAULT_SETTINGS, false);
+  assert.equal('sessionLength' in storage.sanitizeSettings({ sessionLength: 50 }), false);
   assert.equal(valid.settings.practiceMode, 'words');
   assert.deepEqual(valid.settings.wordSets, ['states', 'pota']);
   assert.equal(valid.settings.wordMaxLength, 3);

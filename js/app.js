@@ -102,7 +102,6 @@
     btnCgStart: document.getElementById('btn-cg-start'),
     btnCgReplay: document.getElementById('btn-cg-replay'),
     btnCgSkip: document.getElementById('btn-cg-skip'),
-    btnCgBumpSpeed: document.getElementById('btn-cg-bump-speed'),
     // Word Training
     toggleWordCopyBehind: document.getElementById('toggle-word-copy-behind'),
     customWordsWrap: document.getElementById('custom-words-wrap'),
@@ -120,7 +119,6 @@
     btnWordStart: document.getElementById('btn-word-start'),
     btnWordReplay: document.getElementById('btn-word-replay'),
     btnWordSkip: document.getElementById('btn-word-skip'),
-    btnWordBumpSpeed: document.getElementById('btn-word-bump-speed'),
     // US Callsigns
     toggleCallCopyBehind: document.getElementById('toggle-call-copy-behind'),
     callLamp: document.getElementById('call-lamp'),
@@ -134,7 +132,6 @@
     btnCallStart: document.getElementById('btn-call-start'),
     btnCallReplay: document.getElementById('btn-call-replay'),
     btnCallSkip: document.getElementById('btn-call-skip'),
-    btnCallBumpSpeed: document.getElementById('btn-call-bump-speed'),
     // Stats
     rankAccBest: document.getElementById('rank-acc-best'),
     rankAccWorst: document.getElementById('rank-acc-worst'),
@@ -177,7 +174,7 @@
   var ITEM_MODES = {
     groups: {
       session: createItemSession(),
-      label: 'Group',
+      label: 'group',
       lampEl: el.cgLamp,
       statusEl: el.cgStatus,
       progressEl: el.cgProgress,
@@ -189,7 +186,6 @@
       startBtn: el.btnCgStart,
       replayBtn: el.btnCgReplay,
       skipBtn: el.btnCgSkip,
-      bumpBtn: el.btnCgBumpSpeed,
       generateNext: function (session) {
         return words.generateSingleCodeGroup({
           chars: getCodeGroupChars(),
@@ -201,7 +197,7 @@
     },
     words: {
       session: createItemSession(),
-      label: 'Word',
+      label: 'word',
       lampEl: el.wordLamp,
       statusEl: el.wordStatus,
       progressEl: el.wordProgress,
@@ -213,7 +209,6 @@
       startBtn: el.btnWordStart,
       replayBtn: el.btnWordReplay,
       skipBtn: el.btnWordSkip,
-      bumpBtn: el.btnWordBumpSpeed,
       generateNext: function (session) {
         return words.pickNextWord({
           enabledSets: settings.wordSets,
@@ -226,7 +221,7 @@
     },
     callsigns: {
       session: createItemSession(),
-      label: 'Call',
+      label: 'call',
       lampEl: el.callLamp,
       statusEl: el.callStatus,
       progressEl: el.callProgress,
@@ -238,7 +233,6 @@
       startBtn: el.btnCallStart,
       replayBtn: el.btnCallReplay,
       skipBtn: el.btnCallSkip,
-      bumpBtn: el.btnCallBumpSpeed,
       generateNext: function () {
         return words.generateUsCallsign(Math.random, settings.callsignFormat);
       },
@@ -254,7 +248,6 @@
   var wordSetButtons = document.querySelectorAll('[data-word-set]');
   var wordLenButtons = document.querySelectorAll('[data-word-len]');
   var callFormatButtons = document.querySelectorAll('[data-call-format]');
-  var sessionLenButtons = document.querySelectorAll('[data-session-len]');
 
   function isModalOpen() {
     return !el.settingsModal.hidden || !el.helpModal.hidden;
@@ -347,10 +340,14 @@
     for (var i = 0; i < ITEM_MODE_KEYS.length; i += 1) {
       var key = ITEM_MODE_KEYS[i];
       var cfg = ITEM_MODES[key];
+      var wasActive = cfg.session.active;
       cfg.session.active = false;
       engine.pauseSessionTimer(cfg.session.timer);
       clearItemTimer(cfg.session);
       cfg.lampEl.classList.remove('is-sending');
+      if (wasActive) {
+        cfg.statusEl.textContent = 'Stopped';
+      }
       updateModeControls(key);
     }
     synth.stop();
@@ -401,17 +398,6 @@
     persist();
   }
 
-  function bumpEffectiveWpm() {
-    if (settings.effectiveWpm < settings.wpm) {
-      setEffectiveWpm(settings.effectiveWpm + 1);
-    } else if (settings.wpm < 45) {
-      settings.wpm += 1;
-      settings.effectiveWpm = settings.wpm;
-      syncSpeedUI();
-      persist();
-    }
-  }
-
   function syncCopyBehindToggles() {
     el.toggleCgCopyBehind.checked = settings.copyBehindCue;
     el.toggleWordCopyBehind.checked = settings.copyBehindCue;
@@ -447,9 +433,6 @@
     }
     for (var cf = 0; cf < callFormatButtons.length; cf += 1) {
       callFormatButtons[cf].classList.toggle('is-active', callFormatButtons[cf].dataset.callFormat === settings.callsignFormat);
-    }
-    for (var sl = 0; sl < sessionLenButtons.length; sl += 1) {
-      sessionLenButtons[sl].classList.toggle('is-active', Number(sessionLenButtons[sl].dataset.sessionLen) === settings.sessionLength);
     }
 
     syncCopyBehindToggles();
@@ -726,7 +709,9 @@
 
   function updateModeProgress(key) {
     var cfg = ITEM_MODES[key];
-    cfg.progressEl.textContent = cfg.label + ' ' + cfg.session.count + ' / ' + settings.sessionLength + ' · ' + formatAccPct(cfg.session);
+    var count = cfg.session.count;
+    var unit = count === 1 ? cfg.label : (cfg.label + 's');
+    cfg.progressEl.textContent = count + ' ' + unit + ' · ' + formatAccPct(cfg.session);
   }
 
   function updateModeControls(key) {
@@ -798,7 +783,6 @@
     engine.startSessionTimer(cfg.session.timer);
     updateModeTimerUI(key);
     syncSessionTimerTick();
-    cfg.bumpBtn.hidden = true;
     updateModeProgress(key);
     nextModePrompt(key);
   }
@@ -842,18 +826,6 @@
     updateModeProgress(key);
     updateModeControls(key);
 
-    if (session.count >= settings.sessionLength) {
-      session.active = false;
-      engine.pauseSessionTimer(session.timer);
-      updateModeTimerUI(key);
-      syncSessionTimerTick();
-      var pass = session.totalChars > 0 && ((session.totalChars - session.errorChars) / session.totalChars) >= 0.9;
-      cfg.bumpBtn.hidden = !(pass && (settings.effectiveWpm < settings.wpm || settings.wpm < 45));
-      cfg.statusEl.textContent = pass ? 'Round Passed!' : 'Round Complete';
-      updateModeControls(key);
-      return;
-    }
-
     var delay = Math.max(550, getTiming().wordGapMs);
     session.nextTimer = setTimeout(function () {
       session.nextTimer = null;
@@ -878,10 +850,6 @@
     cfg.skipBtn.addEventListener('click', function () {
       skipModeItem(key);
       focusNoScroll(cfg.inputEl);
-    });
-    cfg.bumpBtn.addEventListener('click', function () {
-      bumpEffectiveWpm();
-      startModeSession(key);
     });
     cfg.inputEl.addEventListener('keydown', function (e) {
       if (e.key === ' ' || e.code === 'Space') {
@@ -1334,19 +1302,6 @@
   // Settings modal sliders & toggles
   el.settingEffWpm.addEventListener('input', function () { setEffectiveWpm(el.settingEffWpm.value); });
   el.settingWpm.addEventListener('input', function () { setCharWpm(el.settingWpm.value); });
-  for (var sl = 0; sl < sessionLenButtons.length; sl += 1) {
-    sessionLenButtons[sl].addEventListener('click', function (e) {
-      for (var k = 0; k < ITEM_MODE_KEYS.length; k += 1) {
-        if (ITEM_MODES[ITEM_MODE_KEYS[k]].session.active) {
-          stopAllModes();
-          break;
-        }
-      }
-      settings.sessionLength = Number(e.currentTarget.dataset.sessionLen);
-      syncModeConfigUI();
-      persist();
-    });
-  }
   el.settingAutoReplay.addEventListener('change', function () { settings.autoReplayOnMiss = !!el.settingAutoReplay.checked; persist(); });
   el.settingErrorBuzz.addEventListener('change', function () { settings.errorBuzzOnMiss = !!el.settingErrorBuzz.checked; persist(); });
   el.settingFreq.addEventListener('input', function () { settings.frequency = Number(el.settingFreq.value); el.valFreq.textContent = settings.frequency + ' Hz'; persist(); });
