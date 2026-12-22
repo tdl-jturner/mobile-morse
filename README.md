@@ -1,5 +1,7 @@
 # Morse Mobile
 
+**Live App:** [https://thedigitallink.net/mobile-morse/](https://thedigitallink.net/mobile-morse/)
+
 A zero-build-step, mobile-first Vanilla HTML/CSS/JS Morse code trainer supporting **Single Character** ICR drills, **Code Groups**, configurable **Words** (`States`, `POTA`, `QSO`, `Custom`), and **US Callsigns**. Open `index.html` directly in a browser or deploy straight to GitHub Pages.
 
 ## Features
