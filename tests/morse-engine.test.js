@@ -73,8 +73,10 @@ test('WORD_SETS has 50 unique US states, POTA/QSO sets, custom parsing, and maxL
   assert.equal(new Set(words.WORD_SETS.states).size, 50);
   assert.equal(words.WORD_SETS.pota.length, 30);
   assert.equal(new Set(words.WORD_SETS.pota).size, 30);
-  const potaPool = words.getWordPool({ enabledSets: ['pota'], maxLength: 0 });
+  const potaPool = words.getWordPool({ wordSet: 'pota', maxLength: 0 });
   assert.equal(potaPool.length, 30);
+  const allPool = words.getWordPool({ wordSet: 'all', maxLength: 0 });
+  assert.equal(allPool.length, words.getWordPool({ enabledSets: ['states', 'pota', 'qso'], maxLength: 0 }).length);
   for (const w of ['P2P', '5NN', 'BK', 'RR', 'EE', '72', 'QRT']) {
     assert.ok(words.WORD_SETS.pota.includes(w), `Expected POTA word: ${w}`);
   }
@@ -83,18 +85,18 @@ test('WORD_SETS has 50 unique US states, POTA/QSO sets, custom parsing, and maxL
   }
   assert.ok(words.WORD_SETS.qso.length >= 80);
 
-  const max3 = words.getWordPool({ enabledSets: ['states', 'pota', 'qso'], maxLength: 3 });
+  const max3 = words.getWordPool({ wordSet: 'all', maxLength: 3 });
   assert.ok(max3.length > 50);
   for (const w of max3) assert.ok(w.length <= 3, `Expected <=3 chars: ${w}`);
 
-  const custom = words.getWordPool({ enabledSets: ['custom'], customWords: 'cq, test, bad!word, k7abc cq', maxLength: 0 });
+  const custom = words.getWordPool({ wordSet: 'custom', customWords: 'cq, test, bad!word, k7abc cq', maxLength: 0 });
   assert.deepEqual(custom, ['CQ', 'TEST', 'K7ABC']);
 
   assert.equal('generatePotaParkId' in words, false);
   const rng = makeRng(7);
   const potaSet = new Set(words.WORD_SETS.pota);
   for (let i = 0; i < 200; i += 1) {
-    const picked = words.pickNextWord({ enabledSets: ['pota'], maxLength: 0 }, rng);
+    const picked = words.pickNextWord({ wordSet: 'pota', maxLength: 0 }, rng);
     assert.ok(potaSet.has(picked), `Unexpected generated word: ${picked}`);
   }
 });
@@ -329,13 +331,19 @@ test('validateImportPayload migrates legacy speed/callsign keys and ignores remo
   assert.equal('groupCharset' in storage.DEFAULT_SETTINGS, false);
   assert.equal('callsignFormat' in valid.settings, false);
   assert.equal('callsignFormat' in storage.DEFAULT_SETTINGS, false);
+  assert.equal('wordSets' in valid.settings, false);
+  assert.equal('wordSets' in storage.DEFAULT_SETTINGS, false);
   assert.equal(valid.settings.practiceMode, 'words');
   assert.equal(valid.settings.groupLength, 0);
-  assert.deepEqual(valid.settings.wordSets, ['states', 'pota']);
+  assert.equal(valid.settings.wordSet, 'all');
   assert.equal(valid.settings.wordMaxLength, 3);
   assert.equal(valid.settings.callsignMaxLength, 5);
   assert.equal('recentGroupRuns' in valid.progress, false);
 
+  assert.equal(storage.sanitizeSettings({ wordSet: 'pota' }).wordSet, 'pota');
+  assert.equal(storage.sanitizeSettings({ wordSet: 'bogus' }).wordSet, 'all');
+  assert.equal(storage.sanitizeSettings({ wordSets: ['pota'] }).wordSet, 'pota');
+  assert.equal(storage.sanitizeSettings({ wordSets: ['states', 'qso'] }).wordSet, 'all');
   assert.equal(storage.sanitizeSettings({ groupLength: null }).groupLength, 2);
   assert.equal(storage.sanitizeSettings({ callsignMaxLength: 3 }).callsignMaxLength, 3);
   assert.equal(storage.sanitizeSettings({ callsignMaxLength: 4 }).callsignMaxLength, 4);

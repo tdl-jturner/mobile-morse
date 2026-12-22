@@ -71,7 +71,14 @@
 
   function getWordPool(options) {
     var opts = options || {};
-    var enabled = Array.isArray(opts.enabledSets) ? opts.enabledSets : ['states', 'pota', 'qso'];
+    var enabled;
+    if (typeof opts.wordSet === 'string') {
+      enabled = opts.wordSet === 'all' ? ['states', 'pota', 'qso'] : [opts.wordSet];
+    } else if (Array.isArray(opts.enabledSets)) {
+      enabled = opts.enabledSets;
+    } else {
+      enabled = ['states', 'pota', 'qso'];
+    }
     var maxLength = Number(opts.maxLength) || 0;
     var seen = new Set();
     var pool = [];

@@ -220,13 +220,13 @@
       skipBtn: el.btnWordSkip,
       generateNext: function (session) {
         return words.pickNextWord({
-          enabledSets: settings.wordSets,
+          wordSet: settings.wordSet,
           customWords: settings.customWords,
           maxLength: settings.wordMaxLength,
           lastWord: session.lastItem
         });
       },
-      emptyMessage: { main: 'No matching words', sub: 'Enable another set or raise Max Length', status: 'Empty Pool' }
+      emptyMessage: { main: 'No matching words', sub: 'Pick another word set or raise Max Len', status: 'Empty Pool' }
     },
     callsigns: {
       session: createItemSession(),
@@ -465,10 +465,9 @@
       cgLenButtons[k].classList.toggle('is-active', Number(cgLenButtons[k].dataset.cgLen) === settings.groupLength);
     }
     for (var w = 0; w < wordSetButtons.length; w += 1) {
-      var ws = wordSetButtons[w].dataset.wordSet;
-      wordSetButtons[w].classList.toggle('is-active', settings.wordSets.indexOf(ws) !== -1);
+      wordSetButtons[w].classList.toggle('is-active', wordSetButtons[w].dataset.wordSet === settings.wordSet);
     }
-    el.customWordsWrap.hidden = settings.wordSets.indexOf('custom') === -1;
+    el.customWordsWrap.hidden = settings.wordSet !== 'custom';
     el.customWordsInput.value = settings.customWords || '';
 
     for (var wl = 0; wl < wordLenButtons.length; wl += 1) {
@@ -1309,13 +1308,7 @@
   for (var ws = 0; ws < wordSetButtons.length; ws += 1) {
     wordSetButtons[ws].addEventListener('click', function (e) {
       if (ITEM_MODES.words.session.active) stopAllModes();
-      var key = e.currentTarget.dataset.wordSet;
-      var idx = settings.wordSets.indexOf(key);
-      if (idx !== -1) {
-        if (settings.wordSets.length > 1) settings.wordSets.splice(idx, 1);
-      } else {
-        settings.wordSets.push(key);
-      }
+      settings.wordSet = e.currentTarget.dataset.wordSet;
       syncModeConfigUI();
       persist();
     });

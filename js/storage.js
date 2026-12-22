@@ -22,7 +22,7 @@
     statsSort: 'set',
     practiceMode: 'machine',
     groupLength: 2,
-    wordSets: ['states', 'pota', 'qso'],
+    wordSet: 'all',
     customWords: '',
     wordMaxLength: 0,
     callsignMaxLength: 0
@@ -31,7 +31,7 @@
   const VALID_STATS_SORTS = ['set', 'accuracy', 'timing'];
   const VALID_MODES = ['machine', 'groups', 'words', 'callsigns'];
   const VALID_GROUP_LENGTHS = [0, 1, 2, 3, 4, 5];
-  const VALID_WORD_SETS = ['states', 'pota', 'qso', 'custom'];
+  const VALID_WORD_SETS = ['all', 'states', 'pota', 'qso', 'custom'];
   const VALID_WORD_MAX_LENS = [0, 2, 3, 4, 5];
   const VALID_CALL_MAX_LENS = [0, 3, 4, 5, 6];
 
@@ -41,16 +41,22 @@
     return Math.min(max, Math.max(min, num));
   }
 
-  function sanitizeWordSets(raw) {
-    if (!Array.isArray(raw)) return DEFAULT_SETTINGS.wordSets.slice();
-    var out = [];
-    for (var i = 0; i < raw.length; i += 1) {
-      var k = String(raw[i]);
-      if (VALID_WORD_SETS.indexOf(k) !== -1 && out.indexOf(k) === -1) {
-        out.push(k);
-      }
+  function sanitizeWordSet(rawSet, legacySets) {
+    if (typeof rawSet === 'string' && VALID_WORD_SETS.indexOf(rawSet) !== -1) {
+      return rawSet;
     }
-    return out.length > 0 ? out : DEFAULT_SETTINGS.wordSets.slice();
+    if (Array.isArray(legacySets)) {
+      var valid = [];
+      for (var i = 0; i < legacySets.length; i += 1) {
+        var k = String(legacySets[i]);
+        if (k !== 'all' && VALID_WORD_SETS.indexOf(k) !== -1 && valid.indexOf(k) === -1) {
+          valid.push(k);
+        }
+      }
+      if (valid.length === 1) return valid[0];
+      if (valid.length > 1) return 'all';
+    }
+    return DEFAULT_SETTINGS.wordSet;
   }
 
   function sanitizeSettings(raw) {
@@ -96,7 +102,7 @@
       statsSort: VALID_STATS_SORTS.indexOf(src.statsSort) !== -1 ? src.statsSort : DEFAULT_SETTINGS.statsSort,
       practiceMode: VALID_MODES.indexOf(src.practiceMode) !== -1 ? src.practiceMode : DEFAULT_SETTINGS.practiceMode,
       groupLength: groupLength,
-      wordSets: sanitizeWordSets(src.wordSets),
+      wordSet: sanitizeWordSet(src.wordSet, src.wordSets),
       customWords: typeof src.customWords === 'string' ? src.customWords.slice(0, 4000) : '',
       wordMaxLength: wordMaxLength,
       callsignMaxLength: callsignMaxLength
@@ -243,7 +249,7 @@
 
   function loadAppData() {
     var defaults = {
-      settings: Object.assign({}, DEFAULT_SETTINGS, { wordSets: DEFAULT_SETTINGS.wordSets.slice() }),
+      settings: Object.assign({}, DEFAULT_SETTINGS),
       state: engine.createDefaultState(data.CHAR_PRESETS.letters)
     };
 
