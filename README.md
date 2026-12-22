@@ -7,7 +7,7 @@ A zero-build-step, mobile-first Vanilla HTML/CSS/JS Morse code trainer supportin
 - **Unified Effective Speed Model**: One prominent **Effective Speed** control drives both ARRL PARIS Farnsworth spacing between characters and the Single Character ICR target (`round(12000 / Effective WPM)`), paired with an independent **Character Speed** (`10–45 WPM`).
 - **Four Practice Modes**:
   - **Single Character**: Instant single-character feedback with reaction-time meter, 5-point accuracy scale (`+1` right, `−2` wrong), spoiler-free retries, failure buzzer, and adaptive frequency weighting.
-  - **Code Groups**: Group-by-group drills (lengths `1–5`) using `Letters / Figures / Mixed / Custom` sets. Type each group and press `Enter` for instant diff feedback; `Space` replays.
+  - **Code Groups**: Group-by-group drills (lengths `1–5`) using `Letters / Figures / Mixed / Custom` sets. Auto-submits on the last character with instant diff feedback and percent error so far; `Space` replays, `Enter` skips.
   - **Words**: Configurable word sets — **States** (all 50 US abbreviations), **POTA** (park exchanges & generated IDs like `US1482`), **QSO** abbreviations, and **Custom** words — with optional max word length (`2–5`) and Copy Behind cue.
   - **US Callsigns**: FCC-valid US callsigns (`1×2`, `2×1`, `2×2`, `1×3`, and `2×3` excluding invalid `A*` 2×3 prefixes), with an `All US` / `Short` toggle and Copy Behind cue.
 - **Customizable Character Set**: Presets (`A–Z`, `0–9`, `A–Z + 0–9`, `.,?/`, `Prosigns`, `All 47`), custom input (supporting `<AR><SK><BT>` bracketed tokens), and individual character toggles.
@@ -20,7 +20,7 @@ A zero-build-step, mobile-first Vanilla HTML/CSS/JS Morse code trainer supportin
 | Key | Action |
 | --- | --- |
 | `Space` | Replay current item in any mode (or Start in Single Character) |
-| `Enter` | Submit group/word/callsign, or Skip & reveal in Single Character |
+| `Enter` | Skip & reveal current item in any mode |
 | Any other key | Submit answer in Single Character mode |
 | `Esc` | Pause / Stop, return from Stats, or close modal |
 

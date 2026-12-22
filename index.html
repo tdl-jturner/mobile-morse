@@ -184,12 +184,12 @@
               <span id="cg-lamp" class="signal-lamp" aria-hidden="true"></span>
               <span id="cg-status" class="status-text">Ready</span>
             </div>
-            <span id="cg-progress" class="timer-readout">Group 0 / 25 · 0 err</span>
+            <span id="cg-progress" class="timer-readout">Group 0 / 25 · 0% err</span>
           </div>
 
           <div id="cg-feedback" class="feedback-display feedback-idle">
             <div id="cg-feedback-main" class="feedback-main">Press Start</div>
-            <div id="cg-feedback-sub" class="feedback-sub">Type group &amp; press Enter · Space replays</div>
+            <div id="cg-feedback-sub" class="feedback-sub">Auto-submits on last char · Space replays · Enter skips</div>
           </div>
 
           <div class="input-row">
@@ -202,16 +202,16 @@
               autocapitalize="characters"
               autocorrect="off"
               spellcheck="false"
-              enterkeyhint="go"
+              enterkeyhint="next"
               aria-label="Type the code group you heard"
-              placeholder="Type group &amp; press Enter (Space = replay)..."
+              placeholder="Type group (Space = replay, Enter = skip)..."
             >
           </div>
 
           <div class="control-row">
             <button id="btn-cg-start" class="btn btn-primary" type="button">Start</button>
             <button id="btn-cg-replay" class="btn btn-secondary" type="button" disabled>Replay <kbd>Space</kbd></button>
-            <button id="btn-cg-submit" class="btn btn-secondary" type="button" disabled>Submit <kbd>Enter</kbd></button>
+            <button id="btn-cg-skip" class="btn btn-secondary" type="button" disabled>Skip <kbd>Enter</kbd></button>
             <button id="btn-cg-bump-speed" class="btn btn-ghost btn-sm" type="button" hidden>+1 Eff WPM</button>
           </div>
         </section>
@@ -266,12 +266,12 @@
               <span id="word-lamp" class="signal-lamp" aria-hidden="true"></span>
               <span id="word-status" class="status-text">Ready</span>
             </div>
-            <span id="word-progress" class="timer-readout">Word 0 / 25 · 0 errors</span>
+            <span id="word-progress" class="timer-readout">Word 0 / 25 · 0% err</span>
           </div>
 
           <div id="word-feedback" class="feedback-display feedback-idle">
             <div id="word-feedback-main" class="feedback-main">Press Start</div>
-            <div id="word-feedback-sub" class="feedback-sub">Type word and press Enter · Empty Space replays</div>
+            <div id="word-feedback-sub" class="feedback-sub">Auto-submits on last char · Space replays · Enter skips</div>
           </div>
 
           <div class="input-row">
@@ -284,16 +284,16 @@
               autocapitalize="characters"
               autocorrect="off"
               spellcheck="false"
-              enterkeyhint="go"
+              enterkeyhint="next"
               aria-label="Type the word you heard"
-              placeholder="Type word &amp; press Enter (Space = replay)..."
+              placeholder="Type word (Space = replay, Enter = skip)..."
             >
           </div>
 
           <div class="control-row">
             <button id="btn-word-start" class="btn btn-primary" type="button">Start</button>
             <button id="btn-word-replay" class="btn btn-secondary" type="button" disabled>Replay <kbd>Space</kbd></button>
-            <button id="btn-word-submit" class="btn btn-secondary" type="button" disabled>Submit <kbd>Enter</kbd></button>
+            <button id="btn-word-skip" class="btn btn-secondary" type="button" disabled>Skip <kbd>Enter</kbd></button>
             <button id="btn-word-bump-speed" class="btn btn-ghost btn-sm" type="button" hidden>+1 Eff WPM</button>
           </div>
         </section>
@@ -319,12 +319,12 @@
               <span id="call-lamp" class="signal-lamp" aria-hidden="true"></span>
               <span id="call-status" class="status-text">Ready</span>
             </div>
-            <span id="call-progress" class="timer-readout">Call 0 / 25 · 0 errors</span>
+            <span id="call-progress" class="timer-readout">Call 0 / 25 · 0% err</span>
           </div>
 
           <div id="call-feedback" class="feedback-display feedback-idle">
             <div id="call-feedback-main" class="feedback-main">Press Start</div>
-            <div id="call-feedback-sub" class="feedback-sub">FCC-valid US prefixes · Press Enter to submit</div>
+            <div id="call-feedback-sub" class="feedback-sub">Auto-submits on last char · Space replays · Enter skips</div>
           </div>
 
           <div class="input-row">
@@ -337,16 +337,16 @@
               autocapitalize="characters"
               autocorrect="off"
               spellcheck="false"
-              enterkeyhint="go"
+              enterkeyhint="next"
               aria-label="Type the US callsign you heard"
-              placeholder="Type callsign &amp; press Enter (Space = replay)..."
+              placeholder="Type callsign (Space = replay, Enter = skip)..."
             >
           </div>
 
           <div class="control-row">
             <button id="btn-call-start" class="btn btn-primary" type="button">Start</button>
             <button id="btn-call-replay" class="btn btn-secondary" type="button" disabled>Replay <kbd>Space</kbd></button>
-            <button id="btn-call-submit" class="btn btn-secondary" type="button" disabled>Submit <kbd>Enter</kbd></button>
+            <button id="btn-call-skip" class="btn btn-secondary" type="button" disabled>Skip <kbd>Enter</kbd></button>
             <button id="btn-call-bump-speed" class="btn btn-ghost btn-sm" type="button" hidden>+1 Eff WPM</button>
           </div>
         </section>
@@ -522,7 +522,7 @@
         <p>One unified <strong>Effective Speed</strong> drives both ARRL PARIS Farnsworth spacing between characters and the Single Character ICR target (<code>12000 / Effective WPM</code> ms). Keep <strong>Char Speed</strong> high (e.g. 25–30 WPM) to hear whole sounds instead of counting dits and dahs.</p>
         <ul class="help-list">
           <li><strong>Single Character</strong>: instant single-character drills with reaction-time feedback, a 5-point accuracy scale (<code>+1</code> right, <code>−2</code> wrong), and adaptive weighting.</li>
-          <li><strong>Code Groups</strong>: group-by-group drills (lengths <code>1–5</code>) using <code>Letters / Figures / Mixed / Custom</code> sets. Type the group and press <code>Enter</code> to check; <code>Space</code> replays.</li>
+          <li><strong>Code Groups</strong>: group-by-group drills (lengths <code>1–5</code>) using <code>Letters / Figures / Mixed / Custom</code> sets. Auto-submits on the last character — no <code>Enter</code> needed.</li>
           <li><strong>Words</strong>: configurable word sets — <strong>States</strong> (all 50 US abbreviations), <strong>POTA</strong> (park exchanges &amp; IDs like <code>US1482</code>), <strong>QSO</strong> abbreviations, and <strong>Custom</strong> words — filtered by max length.</li>
           <li><strong>Callsigns</strong>: FCC-valid US callsigns (1×2, 2×1, 2×2, 1×3, and 2×3 without invalid <code>A*</code> 2×3 prefixes).</li>
           <li><strong>Copy Behind Cue</strong>: optional toggle in Code Groups, Words &amp; Callsigns that tracks whether you wait until playback finishes before typing.</li>
@@ -542,7 +542,7 @@
         <h3 class="settings-heading">Controls</h3>
         <div class="shortcut-table">
           <div><kbd>Space</kbd></div><div>Replay current item in any mode (or Start in Single Character)</div>
-          <div><kbd>Enter</kbd></div><div>Submit group/word/callsign, or Skip &amp; reveal in Single Character</div>
+          <div><kbd>Enter</kbd></div><div>Skip &amp; reveal current item in any mode</div>
           <div><kbd>Any key</kbd></div><div>Submit answer in Single Character mode</div>
           <div><kbd>Esc</kbd></div><div>Pause / Stop, return from Stats, or close modal</div>
         </div>
