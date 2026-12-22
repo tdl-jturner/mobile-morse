@@ -522,3 +522,150 @@ test('session timer lifecycle handles start, double-start, pause, resume, clock 
   assert.deepEqual(timer, { elapsedMs: 0, startedAt: null });
   assert.equal(engine.getSessionElapsedMs(timer, 20000), 0);
 });
+
+test('recordSessionLogEntry and updateSessionLogEntry manage newest-first order, validation, and cap', () => {
+  const state = engine.createDefaultState('KM');
+  assert.deepEqual(state.sessionLog, []);
+
+  // Invalid entries rejected
+  assert.equal(engine.recordSessionLogEntry(state, { mode: 'bogus', accuracyPct: 90 }), null);
+  assert.equal(engine.recordSessionLogEntry(state, { mode: 'words', accuracyPct: NaN }), null);
+  assert.equal(engine.recordSessionLogEntry(state, null), null);
+  assert.equal(state.sessionLog.length, 0);
+
+  // Valid entries prepend newest-first with clamping
+  const first = engine.recordSessionLogEntry(state, {
+    mode: 'words',
+    endedAt: 1700000000000,
+    durationMs: 45200.4,
+    accuracyPct: 120
+  });
+  const second = engine.recordSessionLogEntry(state, {
+    mode: 'machine',
+    endedAt: 1700000060000,
+    durationMs: -100,
+    accuracyPct: -5
+  });
+  assert.deepEqual(first, { mode: 'words', endedAt: 1700000000000, durationMs: 45200, accuracyPct: 100 });
+  assert.deepEqual(second, { mode: 'machine', endedAt: 1700000060000, durationMs: 0, accuracyPct: 0 });
+  assert.equal(state.sessionLog[0], second);
+  assert.equal(state.sessionLog[1], first);
+
+  // In-place update moves entry to index 0
+  const updated = engine.updateSessionLogEntry(state, first, {
+    endedAt: 1700000120000,
+    durationMs: 90000,
+    accuracyPct: 88.6
+  });
+  assert.equal(updated, first);
+  assert.equal(state.sessionLog[0], first);
+  assert.deepEqual(first, { mode: 'words', endedAt: 1700000120000, durationMs: 90000, accuracyPct: 89 });
+
+  // Fallback records new entry when entryRef is absent
+  const orphan = engine.updateSessionLogEntry(state, { mode: 'callsigns', accuracyPct: 50 }, {
+    mode: 'callsigns',
+    endedAt: 1700000180000,
+    durationMs: 12000,
+    accuracyPct: 75
+  });
+  assert.equal(state.sessionLog.length, 3);
+  assert.equal(state.sessionLog[0], orphan);
+
+  // Cap at MAX_SESSION_LOG_ENTRIES
+  for (let i = 0; i < engine.MAX_SESSION_LOG_ENTRIES + 10; i += 1) {
+    engine.recordSessionLogEntry(state, { mode: 'groups', endedAt: i + 1, durationMs: i * 1000, accuracyPct: 50 });
+  }
+  assert.equal(state.sessionLog.length, engine.MAX_SESSION_LOG_ENTRIES);
+  assert.equal(state.sessionLog[0].endedAt, engine.MAX_SESSION_LOG_ENTRIES + 10);
+
+  // resetProgress clears sessionLog
+  engine.resetProgress(state);
+  assert.deepEqual(state.sessionLog, []);
+});
+
+test('paginateSessionLog paginates empty, exact page, multi-page, and clamped pages at 10 per page', () => {
+  assert.equal(engine.SESSION_LOG_PAGE_SIZE, 10);
+
+  const empty = engine.paginateSessionLog([], 1);
+  assert.deepEqual(empty, {
+    items: [],
+    page: 1,
+    pageSize: 10,
+    totalItems: 0,
+    totalPages: 1,
+    hasPrev: false,
+    hasNext: false
+  });
+
+  const ten = Array.from({ length: 10 }, (_, i) => ({ id: i }));
+  const onePage = engine.paginateSessionLog(ten, 2);
+  assert.equal(onePage.page, 1);
+  assert.equal(onePage.totalPages, 1);
+  assert.equal(onePage.items.length, 10);
+  assert.equal(onePage.hasPrev, false);
+  assert.equal(onePage.hasNext, false);
+
+  const twentyFive = Array.from({ length: 25 }, (_, i) => ({ id: i }));
+  const p1 = engine.paginateSessionLog(twentyFive, 0);
+  assert.equal(p1.page, 1);
+  assert.equal(p1.totalPages, 3);
+  assert.equal(p1.items.length, 10);
+  assert.equal(p1.items[0].id, 0);
+  assert.equal(p1.hasPrev, false);
+  assert.equal(p1.hasNext, true);
+
+  const p2 = engine.paginateSessionLog(twentyFive, 2);
+  assert.equal(p2.page, 2);
+  assert.equal(p2.items.length, 10);
+  assert.equal(p2.items[0].id, 10);
+  assert.equal(p2.hasPrev, true);
+  assert.equal(p2.hasNext, true);
+
+  const p3 = engine.paginateSessionLog(twentyFive, 99);
+  assert.equal(p3.page, 3);
+  assert.equal(p3.items.length, 5);
+  assert.equal(p3.items[0].id, 20);
+  assert.equal(p3.hasPrev, true);
+  assert.equal(p3.hasNext, false);
+});
+
+test('storage persists valid sessionLog entries, drops malformed ones, and defaults missing log to empty array', () => {
+  const state = engine.createDefaultState('KM');
+  engine.recordSessionLogEntry(state, {
+    mode: 'callsigns',
+    endedAt: 1700000500000,
+    durationMs: 30500,
+    accuracyPct: 92
+  });
+  const exported = storage.serializeExport(storage.DEFAULT_SETTINGS, state);
+  assert.equal(exported.progress.sessionLog.length, 1);
+
+  const roundTrip = storage.validateImportPayload(JSON.stringify(exported));
+  assert.equal(roundTrip.ok, true);
+  assert.deepEqual(roundTrip.progress.sessionLog, [
+    { mode: 'callsigns', endedAt: 1700000500000, durationMs: 30500, accuracyPct: 92 }
+  ]);
+
+  const mixed = storage.validateImportPayload(JSON.stringify({
+    settings: {},
+    progress: {
+      activeChars: ['K', 'M'],
+      sessionLog: [
+        { mode: 'words', endedAt: 1000, durationMs: 5000, accuracyPct: 80 },
+        { mode: 'invalid', endedAt: 2000, durationMs: 5000, accuracyPct: 80 },
+        { mode: 'groups', endedAt: 3000, durationMs: 5000, accuracyPct: 'bad' }
+      ]
+    }
+  }));
+  assert.equal(mixed.ok, true);
+  assert.deepEqual(mixed.progress.sessionLog, [
+    { mode: 'words', endedAt: 1000, durationMs: 5000, accuracyPct: 80 }
+  ]);
+
+  const missing = storage.validateImportPayload(JSON.stringify({
+    settings: {},
+    progress: { activeChars: ['K', 'M'] }
+  }));
+  assert.equal(missing.ok, true);
+  assert.deepEqual(missing.progress.sessionLog, []);
+});

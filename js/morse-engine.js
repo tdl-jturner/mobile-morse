@@ -13,6 +13,9 @@
   const RT_WINDOW_SIZE = 10;
   const DEFAULT_EFFECTIVE_WPM = 15;
   const DEFAULT_ICR_TARGET_MS = 800;
+  const SESSION_LOG_PAGE_SIZE = 10;
+  const MAX_SESSION_LOG_ENTRIES = 500;
+  const VALID_SESSION_MODES = ['machine', 'groups', 'words', 'callsigns'];
 
   function computeIcrTargetMs(effectiveWpm) {
     var safeWpm = Math.max(5, Math.min(60, Number(effectiveWpm) || DEFAULT_EFFECTIVE_WPM));
@@ -73,7 +76,8 @@
       currentChar: null,
       missedCurrent: false,
       replayedCurrent: false,
-      recentHistory: []
+      recentHistory: [],
+      sessionLog: []
     };
   }
 
@@ -472,6 +476,7 @@
     state.missedCurrent = false;
     state.replayedCurrent = false;
     state.recentHistory = [];
+    state.sessionLog = [];
     return state;
   }
 
@@ -529,6 +534,82 @@
     return mm + ':' + ss;
   }
 
+  function normalizeSessionLogEntry(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    if (VALID_SESSION_MODES.indexOf(raw.mode) === -1) return null;
+    if (typeof raw.accuracyPct !== 'number' || !isFinite(raw.accuracyPct)) return null;
+    return {
+      mode: raw.mode,
+      endedAt: (typeof raw.endedAt === 'number' && isFinite(raw.endedAt) && raw.endedAt > 0)
+        ? Math.floor(raw.endedAt)
+        : 0,
+      durationMs: (typeof raw.durationMs === 'number' && isFinite(raw.durationMs) && raw.durationMs > 0)
+        ? Math.round(Math.min(raw.durationMs, 86400000))
+        : 0,
+      accuracyPct: Math.max(0, Math.min(100, Math.round(raw.accuracyPct)))
+    };
+  }
+
+  function recordSessionLogEntry(state, rawEntry) {
+    var entry = normalizeSessionLogEntry(rawEntry);
+    if (!state || !entry) return null;
+    if (!Array.isArray(state.sessionLog)) {
+      state.sessionLog = [];
+    }
+    state.sessionLog.unshift(entry);
+    if (state.sessionLog.length > MAX_SESSION_LOG_ENTRIES) {
+      state.sessionLog = state.sessionLog.slice(0, MAX_SESSION_LOG_ENTRIES);
+    }
+    return entry;
+  }
+
+  function updateSessionLogEntry(state, entryRef, patch) {
+    if (!state || !Array.isArray(state.sessionLog)) {
+      return recordSessionLogEntry(state, patch);
+    }
+    var idx = entryRef ? state.sessionLog.indexOf(entryRef) : -1;
+    if (idx === -1) {
+      return recordSessionLogEntry(state, patch);
+    }
+    var p = (patch && typeof patch === 'object') ? patch : {};
+    var normalized = normalizeSessionLogEntry({
+      mode: p.mode !== undefined ? p.mode : entryRef.mode,
+      endedAt: p.endedAt !== undefined ? p.endedAt : entryRef.endedAt,
+      durationMs: p.durationMs !== undefined ? p.durationMs : entryRef.durationMs,
+      accuracyPct: p.accuracyPct !== undefined ? p.accuracyPct : entryRef.accuracyPct
+    });
+    if (!normalized) return entryRef;
+    entryRef.endedAt = normalized.endedAt;
+    entryRef.durationMs = normalized.durationMs;
+    entryRef.accuracyPct = normalized.accuracyPct;
+    if (idx > 0) {
+      state.sessionLog.splice(idx, 1);
+      state.sessionLog.unshift(entryRef);
+    }
+    return entryRef;
+  }
+
+  function paginateSessionLog(entries, page, pageSize) {
+    var list = Array.isArray(entries) ? entries : [];
+    var size = (typeof pageSize === 'number' && isFinite(pageSize) && pageSize >= 1)
+      ? Math.floor(pageSize)
+      : SESSION_LOG_PAGE_SIZE;
+    var totalItems = list.length;
+    var totalPages = Math.max(1, Math.ceil(totalItems / size));
+    var reqPage = (typeof page === 'number' && isFinite(page)) ? Math.floor(page) : 1;
+    var currentPage = Math.max(1, Math.min(totalPages, reqPage));
+    var start = (currentPage - 1) * size;
+    return {
+      items: list.slice(start, start + size),
+      page: currentPage,
+      pageSize: size,
+      totalItems: totalItems,
+      totalPages: totalPages,
+      hasPrev: currentPage > 1,
+      hasNext: currentPage < totalPages
+    };
+  }
+
   const api = {
     MIN_ACC_SCORE: MIN_ACC_SCORE,
     MAX_ACC_SCORE: MAX_ACC_SCORE,
@@ -538,6 +619,8 @@
     RT_WINDOW_SIZE: RT_WINDOW_SIZE,
     DEFAULT_EFFECTIVE_WPM: DEFAULT_EFFECTIVE_WPM,
     DEFAULT_ICR_TARGET_MS: DEFAULT_ICR_TARGET_MS,
+    SESSION_LOG_PAGE_SIZE: SESSION_LOG_PAGE_SIZE,
+    MAX_SESSION_LOG_ENTRIES: MAX_SESSION_LOG_ENTRIES,
     computeIcrTargetMs: computeIcrTargetMs,
     computeRollingAvg: computeRollingAvg,
     computeSelectionWeight: computeSelectionWeight,
@@ -549,6 +632,10 @@
     resetSessionTimer: resetSessionTimer,
     getSessionElapsedMs: getSessionElapsedMs,
     formatElapsedTime: formatElapsedTime,
+    normalizeSessionLogEntry: normalizeSessionLogEntry,
+    recordSessionLogEntry: recordSessionLogEntry,
+    updateSessionLogEntry: updateSessionLogEntry,
+    paginateSessionLog: paginateSessionLog,
     createDefaultState: createDefaultState,
     setActiveChars: setActiveChars,
     recordGradedChar: recordGradedChar,

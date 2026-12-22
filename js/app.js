@@ -16,6 +16,15 @@
   var activeView = 'practice';
   var isRunning = false; // Single Character active state
   var machineTimer = engine.createSessionTimer();
+  var activeMachineLogEntry = null;
+  var lastLoggedMachineAttempts = 0;
+  var sessionLogPage = 1;
+  var MODE_LABELS = {
+    machine: 'Single Character',
+    groups: 'Code Groups',
+    words: 'Words',
+    callsigns: 'Callsigns'
+  };
   var sessionTickInterval = null;
   var nextTimer = null;
   var replayTimer = null;
@@ -31,6 +40,7 @@
       errorChars: 0,
       audioEnded: false,
       typedEarly: false,
+      logged: false,
       lastItem: null,
       nextTimer: null,
       timer: engine.createSessionTimer()
@@ -140,6 +150,12 @@
     statsSummary: document.getElementById('stats-summary'),
     btnStatsSort: document.getElementById('btn-stats-sort'),
     statsAllList: document.getElementById('stats-all-list'),
+    sessionLogMeta: document.getElementById('session-log-meta'),
+    sessionLogList: document.getElementById('session-log-list'),
+    sessionLogPager: document.getElementById('session-log-pager'),
+    btnLogPrev: document.getElementById('btn-log-prev'),
+    sessionLogPageInfo: document.getElementById('session-log-page-info'),
+    btnLogNext: document.getElementById('btn-log-next'),
     // Settings Modal
     settingsModal: document.getElementById('settings-modal'),
     btnCloseSettings: document.getElementById('btn-close-settings'),
@@ -333,9 +349,51 @@
     }
   }
 
+  function logMachineSessionIfNeeded() {
+    if (!state || !state.session || state.session.attempts <= 0) return false;
+    var durationMs = engine.getSessionElapsedMs(machineTimer);
+    var accuracyPct = Math.round((state.session.correct / state.session.attempts) * 100);
+    if (activeMachineLogEntry && Array.isArray(state.sessionLog) && state.sessionLog.indexOf(activeMachineLogEntry) !== -1) {
+      if (state.session.attempts === lastLoggedMachineAttempts && durationMs === activeMachineLogEntry.durationMs) {
+        return false;
+      }
+      engine.updateSessionLogEntry(state, activeMachineLogEntry, {
+        endedAt: Date.now(),
+        durationMs: durationMs,
+        accuracyPct: accuracyPct
+      });
+    } else {
+      activeMachineLogEntry = engine.recordSessionLogEntry(state, {
+        mode: 'machine',
+        endedAt: Date.now(),
+        durationMs: durationMs,
+        accuracyPct: accuracyPct
+      });
+    }
+    lastLoggedMachineAttempts = state.session.attempts;
+    return true;
+  }
+
+  function logItemSessionIfNeeded(key) {
+    var cfg = ITEM_MODES[key];
+    var session = cfg && cfg.session;
+    if (!session || session.logged || session.count <= 0 || session.totalChars <= 0) return false;
+    var durationMs = engine.getSessionElapsedMs(session.timer);
+    var accuracyPct = Math.max(0, Math.round(((session.totalChars - session.errorChars) / session.totalChars) * 100));
+    engine.recordSessionLogEntry(state, {
+      mode: key,
+      endedAt: Date.now(),
+      durationMs: durationMs,
+      accuracyPct: accuracyPct
+    });
+    session.logged = true;
+    return true;
+  }
+
   function stopAllModes() {
     isRunning = false;
     engine.pauseSessionTimer(machineTimer);
+    var changed = logMachineSessionIfNeeded();
     clearMachineTimers();
     for (var i = 0; i < ITEM_MODE_KEYS.length; i += 1) {
       var key = ITEM_MODE_KEYS[i];
@@ -343,6 +401,7 @@
       var wasActive = cfg.session.active;
       cfg.session.active = false;
       engine.pauseSessionTimer(cfg.session.timer);
+      if (logItemSessionIfNeeded(key)) changed = true;
       clearItemTimer(cfg.session);
       cfg.lampEl.classList.remove('is-sending');
       if (wasActive) {
@@ -350,6 +409,7 @@
       }
       updateModeControls(key);
     }
+    if (changed) persist();
     synth.stop();
     el.signalLamp.classList.remove('is-sending');
     updateControlButtons();
@@ -462,6 +522,7 @@
     el.tabStats.classList.toggle('is-active', isStats);
     el.tabStats.setAttribute('aria-selected', isStats ? 'true' : 'false');
     if (isStats) {
+      sessionLogPage = 1;
       renderStats();
     }
   }
@@ -574,6 +635,7 @@
   function pauseMachine() {
     isRunning = false;
     engine.pauseSessionTimer(machineTimer);
+    if (logMachineSessionIfNeeded()) persist();
     updateMachineTimerUI();
     syncSessionTimerTick();
     clearMachineTimers();
@@ -1052,6 +1114,98 @@
     }
     el.statsAllList.innerHTML = '';
     el.statsAllList.appendChild(frag);
+    renderSessionLog();
+  }
+
+  function formatSessionTimestamp(ts) {
+    if (!ts || typeof ts !== 'number' || !isFinite(ts) || ts <= 0) return '';
+    try {
+      var d = new Date(ts);
+      if (isNaN(d.getTime())) return '';
+      return d.toLocaleString(undefined, {
+        month: 'short',
+        day: 'numeric',
+        hour: 'numeric',
+        minute: '2-digit'
+      });
+    } catch (_e) {
+      return '';
+    }
+  }
+
+  function sessionAccClass(pct) {
+    return pct >= 90 ? 'is-fast' : (pct >= 75 ? 'is-slow' : 'is-weak');
+  }
+
+  function renderSessionLog() {
+    var pageData = engine.paginateSessionLog(state.sessionLog, sessionLogPage, engine.SESSION_LOG_PAGE_SIZE);
+    sessionLogPage = pageData.page;
+    el.sessionLogMeta.textContent = pageData.totalItems + ' session' + (pageData.totalItems === 1 ? '' : 's');
+    el.sessionLogList.innerHTML = '';
+
+    if (pageData.totalItems === 0) {
+      var empty = document.createElement('div');
+      empty.className = 'rank-empty';
+      empty.textContent = 'Complete a practice session to log your history.';
+      el.sessionLogList.appendChild(empty);
+      el.sessionLogPager.hidden = true;
+      return;
+    }
+
+    var frag = document.createDocumentFragment();
+    var header = document.createElement('div');
+    header.className = 'session-log-header';
+    var hMode = document.createElement('span');
+    hMode.textContent = 'Mode';
+    var hTime = document.createElement('span');
+    hTime.className = 'session-log-col-right';
+    hTime.textContent = 'Time';
+    var hAcc = document.createElement('span');
+    hAcc.className = 'session-log-col-right';
+    hAcc.textContent = 'Accuracy';
+    header.appendChild(hMode);
+    header.appendChild(hTime);
+    header.appendChild(hAcc);
+    frag.appendChild(header);
+
+    for (var i = 0; i < pageData.items.length; i += 1) {
+      var entry = pageData.items[i];
+      var row = document.createElement('div');
+      row.className = 'session-log-row';
+
+      var modeWrap = document.createElement('div');
+      modeWrap.className = 'session-log-mode-wrap';
+      var modeLabel = document.createElement('span');
+      modeLabel.className = 'session-log-mode';
+      modeLabel.textContent = MODE_LABELS[entry.mode] || entry.mode;
+      modeWrap.appendChild(modeLabel);
+      var tsText = formatSessionTimestamp(entry.endedAt);
+      if (tsText) {
+        var dateEl = document.createElement('span');
+        dateEl.className = 'session-log-date';
+        dateEl.textContent = tsText;
+        modeWrap.appendChild(dateEl);
+      }
+
+      var timeEl = document.createElement('span');
+      timeEl.className = 'session-log-time';
+      timeEl.textContent = engine.formatElapsedTime(entry.durationMs);
+
+      var accEl = document.createElement('span');
+      accEl.className = 'rank-val session-log-acc ' + sessionAccClass(entry.accuracyPct);
+      accEl.textContent = entry.accuracyPct + '%';
+
+      row.appendChild(modeWrap);
+      row.appendChild(timeEl);
+      row.appendChild(accEl);
+      frag.appendChild(row);
+    }
+
+    el.sessionLogList.appendChild(frag);
+    el.sessionLogPager.hidden = pageData.totalPages <= 1;
+    el.btnLogPrev.disabled = !pageData.hasPrev;
+    el.btnLogNext.disabled = !pageData.hasNext;
+    el.sessionLogPageInfo.textContent = 'Page ' + pageData.page + ' of ' + pageData.totalPages;
   }
 
   function auditionChar(ch) {
@@ -1268,6 +1422,16 @@
     if (!target) return;
     auditionChar(target.dataset.auditionChar);
   });
+  el.btnLogPrev.addEventListener('click', function () {
+    if (sessionLogPage > 1) {
+      sessionLogPage -= 1;
+      renderSessionLog();
+    }
+  });
+  el.btnLogNext.addEventListener('click', function () {
+    sessionLogPage += 1;
+    renderSessionLog();
+  });
 
   // Character set controls
   for (var p = 0; p < presetButtons.length; p += 1) {
@@ -1335,9 +1499,12 @@
     reader.onload = function () {
       var res = storage.validateImportPayload(reader.result);
       if (!res.ok) { setInlineMessage(el.dataStatus, res.error, 'error'); return; }
+      stopAllModes();
       settings = res.settings;
       state = res.progress;
-      stopAllModes();
+      activeMachineLogEntry = null;
+      lastLoggedMachineAttempts = 0;
+      sessionLogPage = 1;
       engine.resetSessionTimer(machineTimer);
       updateMachineTimerUI();
       syncSessionTimerTick();
@@ -1351,10 +1518,13 @@
   });
   el.btnResetData.addEventListener('click', function () {
     var ok = typeof window.confirm === 'function'
-      ? window.confirm('Reset all stats, accuracy scores, and rolling speeds? Your character set and settings will be kept.')
+      ? window.confirm('Reset all stats, session log, accuracy scores, and rolling speeds? Your character set and settings will be kept.')
       : true;
     if (!ok) return;
     engine.resetProgress(state);
+    activeMachineLogEntry = null;
+    lastLoggedMachineAttempts = 0;
+    sessionLogPage = 1;
     engine.resetSessionTimer(machineTimer);
     updateMachineTimerUI();
     syncSessionTimerTick();
@@ -1440,6 +1610,16 @@
     if (document.visibilityState === 'visible') {
       synth.resetUnlockFlags();
     }
+  });
+  window.addEventListener('pagehide', function () {
+    engine.pauseSessionTimer(machineTimer);
+    var changed = logMachineSessionIfNeeded();
+    for (var i = 0; i < ITEM_MODE_KEYS.length; i += 1) {
+      var key = ITEM_MODE_KEYS[i];
+      engine.pauseSessionTimer(ITEM_MODES[key].session.timer);
+      if (logItemSessionIfNeeded(key)) changed = true;
+    }
+    if (changed) persist();
   });
 
   // Initial render

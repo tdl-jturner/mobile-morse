@@ -128,6 +128,16 @@
     return rts;
   }
 
+  function sanitizeSessionLog(raw) {
+    if (!Array.isArray(raw)) return [];
+    var out = [];
+    for (var i = 0; i < raw.length && out.length < engine.MAX_SESSION_LOG_ENTRIES; i += 1) {
+      var entry = engine.normalizeSessionLogEntry(raw[i]);
+      if (entry) out.push(entry);
+    }
+    return out;
+  }
+
   function sanitizeProgress(raw) {
     var src = (raw && typeof raw === 'object') ? raw : {};
     var parsedActive = data.parseCharacterSet(src.activeChars);
@@ -159,6 +169,8 @@
       }
     }
 
+    state.sessionLog = sanitizeSessionLog(src.sessionLog);
+
     return { ok: true, progress: state };
   }
 
@@ -180,7 +192,8 @@
     }
     return {
       activeChars: engineState.activeChars.slice(),
-      charStats: charStats
+      charStats: charStats,
+      sessionLog: sanitizeSessionLog(engineState && engineState.sessionLog)
     };
   }
 
