@@ -188,6 +188,25 @@
     return prefix + digit + randomLetters(suffixLen, rand);
   }
 
+  function generateSingleCodeGroup(options, rng) {
+    var opts = options || {};
+    var rand = typeof rng === 'function' ? rng : Math.random;
+    var chars = Array.isArray(opts.chars) && opts.chars.length > 0
+      ? opts.chars
+      : data.parseCharacterSet(data.CHAR_PRESETS.letters);
+    var groupLength = Math.max(1, Math.min(5, Math.round(Number(opts.groupLength) || 2)));
+    var lastGroup = opts.lastGroup || null;
+
+    var g = '';
+    for (var j = 0; j < groupLength; j += 1) {
+      g += pickOne(chars, rand);
+    }
+    if (chars.length >= 2 && lastGroup && g === lastGroup) {
+      g = g.slice(0, -1) + chars[(chars.indexOf(g[g.length - 1]) + 1) % chars.length];
+    }
+    return g;
+  }
+
   function generateCodeGroups(options) {
     var opts = options || {};
     var rand = typeof opts.rng === 'function' ? opts.rng : Math.random;
@@ -335,6 +354,7 @@
     getWordPool: getWordPool,
     pickNextWord: pickNextWord,
     generateUsCallsign: generateUsCallsign,
+    generateSingleCodeGroup: generateSingleCodeGroup,
     generateCodeGroups: generateCodeGroups,
     gradeCopy: gradeCopy,
     gradeSingleItem: gradeSingleItem

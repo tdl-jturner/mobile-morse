@@ -1,6 +1,6 @@
 {
-  "name": "CW Morse Machine — ICR",
-  "short_name": "CW ICR",
+  "name": "Morse Mobile",
+  "short_name": "Morse Mobile",
   "description": "Adaptive Morse code Instant Character Recognition (ICR) trainer with customizable character sets and instant feedback.",
   "start_url": "./index.html",
   "display": "standalone",

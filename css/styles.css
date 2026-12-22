@@ -168,7 +168,6 @@ body {
 .practice-view[hidden],
 .stats-view[hidden],
 .mode-panel[hidden],
-.results-box[hidden],
 .custom-words-wrap[hidden],
 .btn[hidden] {
   display: none;
@@ -346,20 +345,6 @@ body {
   gap: 5px;
 }
 
-.mini-stepper {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.mini-val {
-  min-width: 18px;
-  text-align: center;
-  font-family: var(--font-mono);
-  font-size: 0.84rem;
-  font-weight: 700;
-}
-
 .toggle-inline {
   font-size: 0.8rem;
   color: var(--muted);
@@ -463,21 +448,6 @@ body {
   text-transform: uppercase;
   letter-spacing: 0.06em;
   color: var(--muted);
-}
-
-.progress-track {
-  height: 6px;
-  border-radius: 999px;
-  background: var(--bg);
-  border: 1px solid var(--border);
-  overflow: hidden;
-}
-
-.progress-fill {
-  height: 100%;
-  width: 0%;
-  background: var(--cyan);
-  transition: width 0.2s linear;
 }
 
 .feedback-display {
@@ -661,98 +631,6 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-}
-
-/* Results & Diff */
-.results-box {
-  border-radius: 10px;
-  border: 1px solid var(--border);
-  background: var(--bg);
-  padding: 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.score-banner {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 6px 12px;
-}
-
-.score-main {
-  font-family: var(--font-mono);
-  font-size: 1.25rem;
-  font-weight: 800;
-}
-
-.score-banner.is-pass .score-main {
-  color: var(--emerald);
-}
-
-.score-banner.is-fail .score-main {
-  color: var(--amber);
-}
-
-.score-sub {
-  font-family: var(--font-mono);
-  font-size: 0.8rem;
-  color: var(--muted);
-}
-
-.rolling-note {
-  font-family: var(--font-mono);
-  font-size: 0.76rem;
-  color: var(--muted);
-}
-
-.diff-grid {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.diff-group {
-  display: inline-flex;
-  flex-direction: column;
-  padding: 5px 8px;
-  border-radius: 7px;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  font-family: var(--font-mono);
-  font-size: 0.82rem;
-  line-height: 1.2;
-}
-
-.diff-group.is-ok {
-  border-color: rgba(16, 185, 129, 0.45);
-  background: var(--emerald-soft);
-}
-
-.diff-group.is-err {
-  border-color: rgba(239, 68, 68, 0.5);
-  background: var(--coral-soft);
-}
-
-.diff-sent {
-  font-weight: 700;
-  color: var(--text);
-}
-
-.diff-typed {
-  font-size: 0.72rem;
-  color: var(--muted);
-}
-
-.diff-char-ok {
-  color: var(--emerald);
-}
-
-.diff-char-err {
-  color: #f87171;
-  text-decoration: underline;
 }
 
 /* Controls & Buttons */

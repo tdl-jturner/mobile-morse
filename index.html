@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#0d1117">
   <meta name="description" content="Adaptive Morse code trainer supporting Morse Machine, Code Groups, configurable Word sets (States, POTA, QSO), and US Callsigns with a unified Effective Speed model.">
-  <title>CW Morse Machine — ICR</title>
+  <title>Morse Mobile</title>
   <link rel="manifest" href="manifest.json">
   <link rel="stylesheet" href="css/styles.css">
   <script defer src="js/morse-data.js"></script>
@@ -19,7 +19,7 @@
   <div class="app-shell">
     <header class="app-header">
       <div class="brand">
-        <h1 class="brand-title">CW Morse Machine</h1>
+        <h1 class="brand-title">Morse Mobile</h1>
         <span class="badge badge-accent">ICR</span>
         <span id="active-count-badge" class="badge badge-muted">26 chars</span>
       </div>
@@ -72,7 +72,7 @@
 
         <!-- Mode Selector -->
         <nav id="mode-tabs" class="mode-tabs" aria-label="Practice mode">
-          <button id="mode-machine" class="mode-tab is-active" type="button" data-mode="machine">Morse Machine</button>
+          <button id="mode-machine" class="mode-tab is-active" type="button" data-mode="machine">Single Character</button>
           <button id="mode-groups" class="mode-tab" type="button" data-mode="groups">Code Groups</button>
           <button id="mode-words" class="mode-tab" type="button" data-mode="words">Words</button>
           <button id="mode-callsigns" class="mode-tab" type="button" data-mode="callsigns">Callsigns</button>
@@ -173,22 +173,10 @@
                 <button class="chip-btn" type="button" data-cg-len="5">5</button>
               </div>
             </div>
-            <div class="config-group">
-              <span class="config-label">Length</span>
-              <div class="chip-row">
-                <button class="chip-btn" type="button" data-cg-dur="30">30s</button>
-                <button class="chip-btn" type="button" data-cg-dur="60">1m</button>
-                <button class="chip-btn" type="button" data-cg-dur="120">2m</button>
-              </div>
-            </div>
-            <div class="config-group">
-              <span class="config-label">EWS</span>
-              <div class="mini-stepper">
-                <button id="btn-ews-down" class="step-btn step-btn-sm" type="button" aria-label="Decrease extra word spacing">−</button>
-                <span id="ews-readout" class="mini-val">0</span>
-                <button id="btn-ews-up" class="step-btn step-btn-sm" type="button" aria-label="Increase extra word spacing">+</button>
-              </div>
-            </div>
+            <label class="toggle-row toggle-inline" for="toggle-cg-copy-behind">
+              <input id="toggle-cg-copy-behind" type="checkbox">
+              <span>Copy behind cue</span>
+            </label>
           </div>
 
           <div class="status-row status-row-spread">
@@ -196,41 +184,35 @@
               <span id="cg-lamp" class="signal-lamp" aria-hidden="true"></span>
               <span id="cg-status" class="status-text">Ready</span>
             </div>
-            <span id="cg-timer" class="timer-readout">1:00</span>
+            <span id="cg-progress" class="timer-readout">Group 0 / 25 · 0 err</span>
           </div>
 
-          <div class="progress-track">
-            <div id="cg-progress-fill" class="progress-fill"></div>
+          <div id="cg-feedback" class="feedback-display feedback-idle">
+            <div id="cg-feedback-main" class="feedback-main">Press Start</div>
+            <div id="cg-feedback-sub" class="feedback-sub">Type group &amp; press Enter · Space replays</div>
           </div>
 
-          <textarea
-            id="cg-input"
-            class="copy-textarea"
-            rows="3"
-            autocomplete="off"
-            autocapitalize="off"
-            autocorrect="off"
-            spellcheck="false"
-            aria-label="Code groups copy area"
-            placeholder="Type what you hear as groups play (Space between groups)..."
-          ></textarea>
+          <div class="input-row">
+            <input
+              id="cg-input"
+              class="key-input"
+              type="text"
+              inputmode="text"
+              autocomplete="off"
+              autocapitalize="characters"
+              autocorrect="off"
+              spellcheck="false"
+              enterkeyhint="go"
+              aria-label="Type the code group you heard"
+              placeholder="Type group &amp; press Enter (Space = replay)..."
+            >
+          </div>
 
           <div class="control-row">
-            <button id="btn-cg-start" class="btn btn-primary" type="button">Start Run</button>
-            <button id="btn-cg-stop" class="btn btn-secondary" type="button" disabled>Stop &amp; Check</button>
-          </div>
-
-          <div id="cg-results" class="results-box" hidden>
-            <div id="cg-score-banner" class="score-banner">
-              <span id="cg-score-main" class="score-main">—</span>
-              <span id="cg-score-sub" class="score-sub"></span>
-            </div>
-            <div id="cg-rolling-avg" class="rolling-note"></div>
-            <div class="control-row">
-              <button id="btn-cg-bump-speed" class="btn btn-primary btn-sm" type="button" hidden>+1 Effective WPM</button>
-              <button id="btn-cg-repeat" class="btn btn-secondary btn-sm" type="button">Repeat Exercise</button>
-            </div>
-            <div id="cg-diff-view" class="diff-grid"></div>
+            <button id="btn-cg-start" class="btn btn-primary" type="button">Start</button>
+            <button id="btn-cg-replay" class="btn btn-secondary" type="button" disabled>Replay <kbd>Space</kbd></button>
+            <button id="btn-cg-submit" class="btn btn-secondary" type="button" disabled>Submit <kbd>Enter</kbd></button>
+            <button id="btn-cg-bump-speed" class="btn btn-ghost btn-sm" type="button" hidden>+1 Eff WPM</button>
           </div>
         </section>
 
@@ -304,13 +286,13 @@
               spellcheck="false"
               enterkeyhint="go"
               aria-label="Type the word you heard"
-              placeholder="Type word &amp; press Enter..."
+              placeholder="Type word &amp; press Enter (Space = replay)..."
             >
           </div>
 
           <div class="control-row">
             <button id="btn-word-start" class="btn btn-primary" type="button">Start</button>
-            <button id="btn-word-replay" class="btn btn-secondary" type="button" disabled>Replay</button>
+            <button id="btn-word-replay" class="btn btn-secondary" type="button" disabled>Replay <kbd>Space</kbd></button>
             <button id="btn-word-submit" class="btn btn-secondary" type="button" disabled>Submit <kbd>Enter</kbd></button>
             <button id="btn-word-bump-speed" class="btn btn-ghost btn-sm" type="button" hidden>+1 Eff WPM</button>
           </div>
@@ -357,13 +339,13 @@
               spellcheck="false"
               enterkeyhint="go"
               aria-label="Type the US callsign you heard"
-              placeholder="Type callsign &amp; press Enter..."
+              placeholder="Type callsign &amp; press Enter (Space = replay)..."
             >
           </div>
 
           <div class="control-row">
             <button id="btn-call-start" class="btn btn-primary" type="button">Start</button>
-            <button id="btn-call-replay" class="btn btn-secondary" type="button" disabled>Replay</button>
+            <button id="btn-call-replay" class="btn btn-secondary" type="button" disabled>Replay <kbd>Space</kbd></button>
             <button id="btn-call-submit" class="btn btn-secondary" type="button" disabled>Submit <kbd>Enter</kbd></button>
             <button id="btn-call-bump-speed" class="btn btn-ghost btn-sm" type="button" hidden>+1 Eff WPM</button>
           </div>
@@ -431,7 +413,7 @@
       <div class="modal-body">
         <section id="charset-section" class="settings-group">
           <h3 class="settings-heading">Character Set</h3>
-          <p class="settings-hint">Used by Morse Machine and Code Groups &ldquo;Custom&rdquo; mode. Progress &amp; reaction times are preserved per character.</p>
+          <p class="settings-hint">Used by Single Character and Code Groups &ldquo;Custom&rdquo; mode. Progress &amp; reaction times are preserved per character.</p>
 
           <div class="preset-row">
             <button class="chip-btn" type="button" data-preset="letters">A–Z</button>
@@ -473,18 +455,8 @@
             <input id="setting-wpm" type="range" min="10" max="45" step="1" value="25">
           </label>
 
-          <label class="slider-row" for="setting-ews">
-            <span class="slider-label">Extra Word Spacing (EWS) <span id="val-ews" class="slider-val">0</span></span>
-            <input id="setting-ews" type="range" min="0" max="5" step="1" value="0">
-          </label>
-
-          <label class="slider-row" for="setting-start-delay">
-            <span class="slider-label">Start Delay <span id="val-start-delay" class="slider-val">2 s</span></span>
-            <input id="setting-start-delay" type="range" min="0" max="5" step="1" value="2">
-          </label>
-
           <div class="config-group">
-            <span class="config-label">Words &amp; Callsigns Session Length</span>
+            <span class="config-label">Code Groups, Words &amp; Callsigns Session Length</span>
             <div class="chip-row">
               <button class="chip-btn" type="button" data-session-len="10">10</button>
               <button class="chip-btn" type="button" data-session-len="20">20</button>
@@ -495,7 +467,7 @@
 
           <label class="toggle-row" for="setting-auto-replay">
             <input id="setting-auto-replay" type="checkbox" checked>
-            <span>Auto-replay character on miss (Morse Machine)</span>
+            <span>Auto-replay character on miss (Single Character)</span>
           </label>
         </section>
 
@@ -547,13 +519,13 @@
         <button id="btn-close-help" class="icon-btn" type="button" aria-label="Close help">✕</button>
       </div>
       <div class="modal-body help-copy">
-        <p>One unified <strong>Effective Speed</strong> drives both ARRL PARIS Farnsworth spacing between characters and the Morse Machine ICR target (<code>12000 / Effective WPM</code> ms). Keep <strong>Char Speed</strong> high (e.g. 25–30 WPM) to hear whole sounds instead of counting dits and dahs.</p>
+        <p>One unified <strong>Effective Speed</strong> drives both ARRL PARIS Farnsworth spacing between characters and the Single Character ICR target (<code>12000 / Effective WPM</code> ms). Keep <strong>Char Speed</strong> high (e.g. 25–30 WPM) to hear whole sounds instead of counting dits and dahs.</p>
         <ul class="help-list">
-          <li><strong>Morse Machine</strong>: instant single-character drills with reaction-time feedback, a 5-point accuracy scale (<code>+1</code> right, <code>−2</code> wrong), and adaptive weighting.</li>
-          <li><strong>Code Groups</strong>: continuous timed copy (30s / 1m / 2m) with group lengths <code>1–5</code>, Extra Word Spacing (EWS), error diff, and a 5-run rolling average.</li>
+          <li><strong>Single Character</strong>: instant single-character drills with reaction-time feedback, a 5-point accuracy scale (<code>+1</code> right, <code>−2</code> wrong), and adaptive weighting.</li>
+          <li><strong>Code Groups</strong>: group-by-group drills (lengths <code>1–5</code>) using <code>Letters / Figures / Mixed / Custom</code> sets. Type the group and press <code>Enter</code> to check; <code>Space</code> replays.</li>
           <li><strong>Words</strong>: configurable word sets — <strong>States</strong> (all 50 US abbreviations), <strong>POTA</strong> (park exchanges &amp; IDs like <code>US1482</code>), <strong>QSO</strong> abbreviations, and <strong>Custom</strong> words — filtered by max length.</li>
           <li><strong>Callsigns</strong>: FCC-valid US callsigns (1×2, 2×1, 2×2, 1×3, and 2×3 without invalid <code>A*</code> 2×3 prefixes).</li>
-          <li><strong>Copy Behind Cue</strong>: optional toggle in Words &amp; Callsigns that tracks whether you wait until the entire word/callsign finishes playing before typing.</li>
+          <li><strong>Copy Behind Cue</strong>: optional toggle in Code Groups, Words &amp; Callsigns that tracks whether you wait until playback finishes before typing.</li>
         </ul>
 
         <h3 class="settings-heading">Prosign Keys</h3>
@@ -567,12 +539,12 @@
           <div><kbd>&lt;</kbd></div><div>KA — Starting signal (<code>− · − · −</code>)</div>
         </div>
 
-        <h3 class="settings-heading">Morse Machine Controls</h3>
+        <h3 class="settings-heading">Controls</h3>
         <div class="shortcut-table">
-          <div><kbd>Space</kbd></div><div>Repeat current character (or Start when idle)</div>
-          <div><kbd>Enter</kbd></div><div>Skip current character &amp; show the answer</div>
-          <div><kbd>Any key</kbd></div><div>Submit your answer</div>
-          <div><kbd>Esc</kbd></div><div>Pause / Resume, return from Stats, or close modal</div>
+          <div><kbd>Space</kbd></div><div>Replay current item in any mode (or Start in Single Character)</div>
+          <div><kbd>Enter</kbd></div><div>Submit group/word/callsign, or Skip &amp; reveal in Single Character</div>
+          <div><kbd>Any key</kbd></div><div>Submit answer in Single Character mode</div>
+          <div><kbd>Esc</kbd></div><div>Pause / Stop, return from Stats, or close modal</div>
         </div>
       </div>
     </div>

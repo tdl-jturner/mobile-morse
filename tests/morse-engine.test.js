@@ -129,6 +129,16 @@ test('generateCodeGroups and gradeCopy handle multi-char and 1-char continuous c
   assert.equal(singles.passed90, true);
 });
 
+test('generateSingleCodeGroup creates exact-length group and avoids immediate repeat', () => {
+  const rng = makeRng(7);
+  const g1 = words.generateSingleCodeGroup({ chars: ['K', 'M'], groupLength: 3 }, rng);
+  assert.equal(g1.length, 3);
+  assert.match(g1, /^[KM]{3}$/);
+
+  const g2 = words.generateSingleCodeGroup({ chars: ['K', 'M'], groupLength: 1, lastGroup: 'K' }, () => 0);
+  assert.equal(g2, 'M');
+});
+
 test('recordGradedChar updates 5-point accuracy scale cleanly', () => {
   const state = engine.createDefaultState('KM');
   assert.equal(state.charStats.K.accScore, 3);

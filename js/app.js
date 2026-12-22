@@ -12,27 +12,30 @@
   var loaded = storage.loadAppData();
   var settings = loaded.settings;
   var state = loaded.state;
-  if (!Array.isArray(state.recentGroupRuns)) state.recentGroupRuns = [];
 
   var activeView = 'practice';
-  var isRunning = false; // Morse Machine active state
+  var isRunning = false; // Single Character active state
   var nextTimer = null;
   var replayTimer = null;
   var soundEndPerf = 0;
 
-  // Code Groups state
-  var cgRunning = false;
-  var cgGroups = [];
-  var cgTotalMs = 0;
-  var cgStartPerf = 0;
-  var cgTickTimer = null;
-  var cgEndTimer = null;
+  function createItemSession() {
+    return {
+      active: false,
+      current: null,
+      count: 0,
+      errors: 0,
+      totalChars: 0,
+      errorChars: 0,
+      audioEnded: false,
+      lastItem: null,
+      nextTimer: null
+    };
+  }
 
-  // Word Training state
-  var wordSession = { active: false, current: null, count: 0, errors: 0, totalChars: 0, errorChars: 0, audioEnded: false, lastWord: null, nextTimer: null };
-
-  // US Callsigns state
-  var callSession = { active: false, current: null, count: 0, errors: 0, totalChars: 0, errorChars: 0, audioEnded: false, nextTimer: null };
+  var cgSession = createItemSession();
+  var wordSession = createItemSession();
+  var callSession = createItemSession();
 
   var SORT_LABELS = {
     set: 'Sort: Set Order',
@@ -65,7 +68,7 @@
     panelGroups: document.getElementById('panel-groups'),
     panelWords: document.getElementById('panel-words'),
     panelCallsigns: document.getElementById('panel-callsigns'),
-    // Morse Machine
+    // Single Character
     statAvgRt: document.getElementById('stat-avg-rt'),
     statIcrRate: document.getElementById('stat-icr-rate'),
     statAccuracy: document.getElementById('stat-accuracy'),
@@ -85,25 +88,19 @@
     btnReplay: document.getElementById('btn-replay'),
     btnSkip: document.getElementById('btn-skip'),
     btnCharset: document.getElementById('btn-charset'),
-    // Code Groups
-    btnEwsDown: document.getElementById('btn-ews-down'),
-    btnEwsUp: document.getElementById('btn-ews-up'),
-    ewsReadout: document.getElementById('ews-readout'),
+    // Code Groups (group-by-group)
+    toggleCgCopyBehind: document.getElementById('toggle-cg-copy-behind'),
     cgLamp: document.getElementById('cg-lamp'),
     cgStatus: document.getElementById('cg-status'),
-    cgTimer: document.getElementById('cg-timer'),
-    cgProgressFill: document.getElementById('cg-progress-fill'),
+    cgProgress: document.getElementById('cg-progress'),
+    cgFeedback: document.getElementById('cg-feedback'),
+    cgFeedbackMain: document.getElementById('cg-feedback-main'),
+    cgFeedbackSub: document.getElementById('cg-feedback-sub'),
     cgInput: document.getElementById('cg-input'),
     btnCgStart: document.getElementById('btn-cg-start'),
-    btnCgStop: document.getElementById('btn-cg-stop'),
-    cgResults: document.getElementById('cg-results'),
-    cgScoreBanner: document.getElementById('cg-score-banner'),
-    cgScoreMain: document.getElementById('cg-score-main'),
-    cgScoreSub: document.getElementById('cg-score-sub'),
-    cgRollingAvg: document.getElementById('cg-rolling-avg'),
+    btnCgReplay: document.getElementById('btn-cg-replay'),
+    btnCgSubmit: document.getElementById('btn-cg-submit'),
     btnCgBumpSpeed: document.getElementById('btn-cg-bump-speed'),
-    btnCgRepeat: document.getElementById('btn-cg-repeat'),
-    cgDiffView: document.getElementById('cg-diff-view'),
     // Word Training
     toggleWordCopyBehind: document.getElementById('toggle-word-copy-behind'),
     customWordsWrap: document.getElementById('custom-words-wrap'),
@@ -154,10 +151,6 @@
     valEffWpm: document.getElementById('val-eff-wpm'),
     settingWpm: document.getElementById('setting-wpm'),
     valWpm: document.getElementById('val-wpm'),
-    settingEws: document.getElementById('setting-ews'),
-    valEws: document.getElementById('val-ews'),
-    settingStartDelay: document.getElementById('setting-start-delay'),
-    valStartDelay: document.getElementById('val-start-delay'),
     settingAutoReplay: document.getElementById('setting-auto-replay'),
     settingFreq: document.getElementById('setting-freq'),
     valFreq: document.getElementById('val-freq'),
@@ -181,7 +174,6 @@
   var modeButtons = document.querySelectorAll('[data-mode]');
   var cgCharsetButtons = document.querySelectorAll('[data-cg-charset]');
   var cgLenButtons = document.querySelectorAll('[data-cg-len]');
-  var cgDurButtons = document.querySelectorAll('[data-cg-dur]');
   var wordSetButtons = document.querySelectorAll('[data-word-set]');
   var wordLenButtons = document.querySelectorAll('[data-word-len]');
   var callFormatButtons = document.querySelectorAll('[data-call-format]');
@@ -200,14 +192,12 @@
   }
 
   function getTiming() {
-    return audio.computeFarnsworthTiming(settings.wpm, settings.effectiveWpm, settings.extraWordSpaces);
+    return audio.computeFarnsworthTiming(settings.wpm, settings.effectiveWpm, 0);
   }
 
-  function formatClock(sec) {
-    var s = Math.max(0, Math.ceil(sec));
-    var m = Math.floor(s / 60);
-    var r = s % 60;
-    return m + ':' + String(r).padStart(2, '0');
+  function focusNoScroll(inputEl) {
+    if (!inputEl || typeof inputEl.focus !== 'function') return;
+    try { inputEl.focus({ preventScroll: true }); } catch (_e) { inputEl.focus(); }
   }
 
   function setInlineMessage(node, text, kind) {
@@ -225,50 +215,26 @@
   }
 
   function clearMachineTimers() {
-    if (nextTimer !== null) {
-      clearTimeout(nextTimer);
-      nextTimer = null;
-    }
-    if (replayTimer !== null) {
-      clearTimeout(replayTimer);
-      replayTimer = null;
-    }
+    if (nextTimer !== null) { clearTimeout(nextTimer); nextTimer = null; }
+    if (replayTimer !== null) { clearTimeout(replayTimer); replayTimer = null; }
   }
 
-  function clearGroupTimers() {
-    if (cgTickTimer !== null) {
-      clearInterval(cgTickTimer);
-      cgTickTimer = null;
-    }
-    if (cgEndTimer !== null) {
-      clearTimeout(cgEndTimer);
-      cgEndTimer = null;
-    }
-  }
-
-  function clearWordTimer() {
-    if (wordSession.nextTimer !== null) {
-      clearTimeout(wordSession.nextTimer);
-      wordSession.nextTimer = null;
-    }
-  }
-
-  function clearCallTimer() {
-    if (callSession.nextTimer !== null) {
-      clearTimeout(callSession.nextTimer);
-      callSession.nextTimer = null;
+  function clearItemTimer(session) {
+    if (session.nextTimer !== null) {
+      clearTimeout(session.nextTimer);
+      session.nextTimer = null;
     }
   }
 
   function stopAllModes() {
     isRunning = false;
-    cgRunning = false;
+    cgSession.active = false;
     wordSession.active = false;
     callSession.active = false;
     clearMachineTimers();
-    clearGroupTimers();
-    clearWordTimer();
-    clearCallTimer();
+    clearItemTimer(cgSession);
+    clearItemTimer(wordSession);
+    clearItemTimer(callSession);
     synth.stop();
     el.signalLamp.classList.remove('is-sending');
     el.cgLamp.classList.remove('is-sending');
@@ -301,13 +267,6 @@
     el.settingWpm.value = String(settings.wpm);
     el.valWpm.textContent = settings.wpm + ' WPM';
 
-    el.ewsReadout.textContent = String(settings.extraWordSpaces);
-    el.settingEws.value = String(settings.extraWordSpaces);
-    el.valEws.textContent = String(settings.extraWordSpaces);
-
-    el.settingStartDelay.value = String(settings.startDelaySec);
-    el.valStartDelay.textContent = settings.startDelaySec + ' s';
-
     updateMetrics();
     updateRtMeter(null);
     if (activeView === 'stats') renderStats();
@@ -339,6 +298,12 @@
     }
   }
 
+  function syncCopyBehindToggles() {
+    el.toggleCgCopyBehind.checked = settings.copyBehindCue;
+    el.toggleWordCopyBehind.checked = settings.copyBehindCue;
+    el.toggleCallCopyBehind.checked = settings.copyBehindCue;
+  }
+
   // ===== Mode & View Switching =====
   function syncModeConfigUI() {
     var m = settings.practiceMode;
@@ -350,20 +315,12 @@
     for (var i = 0; i < modeButtons.length; i += 1) {
       modeButtons[i].classList.toggle('is-active', modeButtons[i].dataset.mode === m);
     }
-
     for (var j = 0; j < cgCharsetButtons.length; j += 1) {
       cgCharsetButtons[j].classList.toggle('is-active', cgCharsetButtons[j].dataset.cgCharset === settings.groupCharset);
     }
     for (var k = 0; k < cgLenButtons.length; k += 1) {
       cgLenButtons[k].classList.toggle('is-active', Number(cgLenButtons[k].dataset.cgLen) === settings.groupLength);
     }
-    for (var d = 0; d < cgDurButtons.length; d += 1) {
-      cgDurButtons[d].classList.toggle('is-active', Number(cgDurButtons[d].dataset.cgDur) === settings.groupDurationSec);
-    }
-    if (!cgRunning) {
-      el.cgTimer.textContent = formatClock(settings.groupDurationSec);
-    }
-
     for (var w = 0; w < wordSetButtons.length; w += 1) {
       var ws = wordSetButtons[w].dataset.wordSet;
       wordSetButtons[w].classList.toggle('is-active', settings.wordSets.indexOf(ws) !== -1);
@@ -374,17 +331,15 @@
     for (var wl = 0; wl < wordLenButtons.length; wl += 1) {
       wordLenButtons[wl].classList.toggle('is-active', Number(wordLenButtons[wl].dataset.wordLen) === settings.wordMaxLength);
     }
-
     for (var cf = 0; cf < callFormatButtons.length; cf += 1) {
       callFormatButtons[cf].classList.toggle('is-active', callFormatButtons[cf].dataset.callFormat === settings.callsignFormat);
     }
-
     for (var sl = 0; sl < sessionLenButtons.length; sl += 1) {
       sessionLenButtons[sl].classList.toggle('is-active', Number(sessionLenButtons[sl].dataset.sessionLen) === settings.sessionLength);
     }
 
-    el.toggleWordCopyBehind.checked = settings.copyBehindCue;
-    el.toggleCallCopyBehind.checked = settings.copyBehindCue;
+    syncCopyBehindToggles();
+    updateCgProgress();
     updateWordProgress();
     updateCallProgress();
   }
@@ -414,7 +369,7 @@
     }
   }
 
-  // ===== Metrics & RT Meter (Morse Machine) =====
+  // ===== MODE 1: Single Character =====
   function updateRtMeter(rtMs) {
     var target = getIcrTargetMs();
     var maxMs = target * 2;
@@ -503,9 +458,7 @@
     synth.unlock();
     isRunning = true;
     updateControlButtons();
-    if (el.keyInput && typeof el.keyInput.focus === 'function') {
-      try { el.keyInput.focus({ preventScroll: true }); } catch (_e) { el.keyInput.focus(); }
-    }
+    focusNoScroll(el.keyInput);
     if (state.currentChar) {
       playCurrentMachine(true);
     } else {
@@ -525,15 +478,9 @@
 
   function handleMachineReplay() {
     synth.unlock();
-    if (!isRunning) {
-      startMachine();
-      return;
-    }
+    if (!isRunning) { startMachine(); return; }
     if (!state.currentChar) return;
-    if (replayTimer !== null) {
-      clearTimeout(replayTimer);
-      replayTimer = null;
-    }
+    if (replayTimer !== null) { clearTimeout(replayTimer); replayTimer = null; }
     playCurrentMachine(true);
   }
 
@@ -617,152 +564,7 @@
     }
   }
 
-  // ===== MODE 2: Code Groups =====
-  function getCodeGroupChars() {
-    if (settings.groupCharset === 'numbers') return data.parseCharacterSet(data.CHAR_PRESETS.numbers);
-    if (settings.groupCharset === 'mixed') return data.parseCharacterSet(data.CHAR_PRESETS.alphanumeric);
-    if (settings.groupCharset === 'custom') return state.activeChars.slice();
-    return data.parseCharacterSet(data.CHAR_PRESETS.letters);
-  }
-
-  function updateCgControls() {
-    el.btnCgStart.disabled = cgRunning;
-    el.btnCgStop.disabled = !cgRunning;
-  }
-
-  function renderDiffGroups(container, groups) {
-    container.innerHTML = '';
-    var frag = document.createDocumentFragment();
-    for (var i = 0; i < groups.length; i += 1) {
-      var g = groups[i];
-      var box = document.createElement('div');
-      box.className = 'diff-group ' + (g.ok ? 'is-ok' : 'is-err');
-
-      var sentEl = document.createElement('span');
-      sentEl.className = 'diff-sent';
-      for (var j = 0; j < g.chars.length; j += 1) {
-        var c = g.chars[j];
-        var sp = document.createElement('span');
-        sp.className = c.ok ? 'diff-char-ok' : 'diff-char-err';
-        sp.textContent = c.expected !== null ? c.expected : (c.typed || '');
-        sentEl.appendChild(sp);
-      }
-      box.appendChild(sentEl);
-
-      if (!g.ok) {
-        var typedEl = document.createElement('span');
-        typedEl.className = 'diff-typed';
-        typedEl.textContent = g.typed || '∅';
-        box.appendChild(typedEl);
-      }
-      frag.appendChild(box);
-    }
-    container.appendChild(frag);
-  }
-
-  function finishCodeGroups() {
-    if (!cgRunning) return;
-    cgRunning = false;
-    clearGroupTimers();
-    synth.stop();
-    el.cgLamp.classList.remove('is-sending');
-    el.cgProgressFill.style.width = '100%';
-    el.cgTimer.textContent = '0:00';
-    el.cgStatus.textContent = 'Graded';
-    updateCgControls();
-
-    var graded = words.gradeCopy(cgGroups, el.cgInput.value);
-    for (var i = 0; i < graded.charResults.length; i += 1) {
-      engine.recordGradedChar(state, graded.charResults[i].char, graded.charResults[i].ok);
-    }
-
-    state.recentGroupRuns.push({
-      pct: graded.accuracyPct,
-      errors: graded.errorChars,
-      groupLength: settings.groupLength,
-      effectiveWpm: settings.effectiveWpm,
-      charset: settings.groupCharset
-    });
-    if (state.recentGroupRuns.length > 5) {
-      state.recentGroupRuns = state.recentGroupRuns.slice(-5);
-    }
-    persist();
-
-    el.cgResults.hidden = false;
-    el.cgScoreBanner.className = 'score-banner ' + (graded.passed90 ? 'is-pass' : 'is-fail');
-    el.cgScoreMain.textContent = graded.accuracyPct + '% (' + (graded.passed90 ? '≥ 90% Pass' : 'Keep drilling') + ')';
-    el.cgScoreSub.textContent = graded.errorChars + ' errors / ' + graded.totalChars + ' chars';
-
-    var runs = state.recentGroupRuns;
-    var sum = 0;
-    for (var r = 0; r < runs.length; r += 1) sum += runs[r].pct;
-    var avgPct = runs.length > 0 ? Math.round(sum / runs.length) : 0;
-    el.cgRollingAvg.textContent = 'Last ' + runs.length + ' run' + (runs.length === 1 ? '' : 's') + ' avg: ' + avgPct + '% accuracy' + (avgPct >= 90 && runs.length >= 3 ? ' — ready for +1 Effective WPM!' : '');
-    el.btnCgBumpSpeed.hidden = !(graded.passed90 && (settings.effectiveWpm < settings.wpm || settings.wpm < 45));
-
-    renderDiffGroups(el.cgDiffView, graded.groups);
-  }
-
-  function startCodeGroups() {
-    stopAllModes();
-    synth.unlock();
-    var chars = getCodeGroupChars();
-    var generated = words.generateCodeGroups({
-      chars: chars,
-      groupLength: settings.groupLength,
-      durationSec: settings.groupDurationSec,
-      charWpm: settings.wpm,
-      effectiveWpm: settings.effectiveWpm,
-      extraWordSpaces: settings.extraWordSpaces
-    });
-
-    cgGroups = generated.groups;
-    cgRunning = true;
-    el.cgResults.hidden = true;
-    el.cgInput.value = '';
-    el.cgProgressFill.style.width = '0%';
-    updateCgControls();
-
-    var startDelaySec = settings.startDelaySec;
-    el.cgStatus.textContent = startDelaySec > 0 ? ('Starting in ' + startDelaySec + 's…') : 'Sending…';
-    var playInfo = synth.playSequence(generated.text, {
-      wpm: settings.wpm,
-      effectiveWpm: settings.effectiveWpm,
-      extraWordSpaces: settings.extraWordSpaces,
-      riseTimeMs: settings.riseTimeMs,
-      frequency: settings.frequency,
-      volume: settings.volume,
-      startDelaySec: Math.max(0.05, startDelaySec)
-    }, function () {
-      if (cgRunning) {
-        el.cgLamp.classList.remove('is-sending');
-        el.cgStatus.textContent = 'Finish typing & click Stop';
-        cgEndTimer = setTimeout(function () {
-          cgEndTimer = null;
-          finishCodeGroups();
-        }, 1200);
-      }
-    });
-
-    cgTotalMs = playInfo.totalDurationMs;
-    cgStartPerf = performance.now();
-    el.cgLamp.classList.add('is-sending');
-
-    cgTickTimer = setInterval(function () {
-      if (!cgRunning) return;
-      var elapsed = performance.now() - cgStartPerf;
-      var pct = Math.min(100, (elapsed / Math.max(1, cgTotalMs)) * 100);
-      el.cgProgressFill.style.width = pct.toFixed(1) + '%';
-      el.cgTimer.textContent = formatClock((cgTotalMs - elapsed) / 1000);
-      if (elapsed >= playInfo.startDelayMs && el.cgStatus.textContent.indexOf('Starting') === 0) {
-        el.cgStatus.textContent = 'Sending…';
-      }
-    }, 150);
-
-    try { el.cgInput.focus({ preventScroll: true }); } catch (_e) { el.cgInput.focus(); }
-  }
-
-  // ===== MODE 3 & 4 Shared Word / Callsign Flow =====
+  // ===== Shared Group / Word / Callsign Helpers =====
   function renderItemDiffText(diffs) {
     var parts = [];
     for (var i = 0; i < diffs.length; i += 1) {
@@ -772,6 +574,173 @@
     return parts.join('');
   }
 
+  function playSessionItem(session, lampEl, statusEl) {
+    if (!session.active || !session.current) return;
+    session.audioEnded = false;
+    lampEl.classList.add('is-sending');
+    statusEl.textContent = 'Sending…';
+    synth.playSequence(session.current, {
+      wpm: settings.wpm,
+      effectiveWpm: settings.effectiveWpm,
+      extraWordSpaces: 0,
+      riseTimeMs: settings.riseTimeMs,
+      frequency: settings.frequency,
+      volume: settings.volume,
+      startDelaySec: 0.08
+    }, function () {
+      session.audioEnded = true;
+      lampEl.classList.remove('is-sending');
+      if (session.active) {
+        statusEl.textContent = settings.copyBehindCue ? 'Ready — copy behind ✓' : 'Type & Enter';
+      }
+    });
+  }
+
+  function gradeAndAdvanceItem(cfg) {
+    var session = cfg.session;
+    if (!session.active || !session.current) return;
+    clearItemTimer(session);
+    synth.stop();
+    cfg.lampEl.classList.remove('is-sending');
+
+    var waited = session.audioEnded;
+    var graded = words.gradeSingleItem(session.current, cfg.inputEl.value);
+    session.count += 1;
+    session.totalChars += graded.expected.length;
+    session.errorChars += graded.errorChars;
+    if (!graded.exactMatch) session.errors += 1;
+
+    for (var i = 0; i < graded.charResults.length; i += 1) {
+      engine.recordGradedChar(state, graded.charResults[i].char, graded.charResults[i].ok);
+    }
+    persist();
+
+    var cbNote = settings.copyBehindCue ? (waited ? ' · Copied behind ✓' : ' · Started early') : '';
+    if (graded.exactMatch) {
+      setBoxFeedback(cfg.feedbackEl, cfg.mainEl, cfg.subEl, cfg.statusEl, 'icr', graded.expected + ' ✓', 'Exact match' + cbNote, 'Correct');
+    } else {
+      setBoxFeedback(cfg.feedbackEl, cfg.mainEl, cfg.subEl, cfg.statusEl, 'miss', graded.expected, 'You typed: ' + (graded.typed || '∅') + ' · Diff: ' + renderItemDiffText(graded.charDiffs) + cbNote, 'Missed');
+      if (settings.errorBuzzOnMiss) synth.playErrorBuzz({ volume: settings.volume });
+    }
+
+    session.current = null;
+    cfg.updateProgress();
+    cfg.updateControls();
+
+    if (session.count >= settings.sessionLength) {
+      session.active = false;
+      var pass = session.errors < 3 || (session.totalChars > 0 && ((session.totalChars - session.errorChars) / session.totalChars) >= 0.9);
+      cfg.bumpBtn.hidden = !(pass && (settings.effectiveWpm < settings.wpm || settings.wpm < 45));
+      cfg.statusEl.textContent = pass ? 'Round Passed!' : 'Round Complete';
+      cfg.updateControls();
+      return;
+    }
+
+    var delay = Math.max(550, getTiming().wordGapMs);
+    session.nextTimer = setTimeout(function () {
+      session.nextTimer = null;
+      cfg.nextPrompt();
+    }, graded.exactMatch ? delay : delay + 450);
+  }
+
+  function bindItemInputEvents(inputEl, getSession, onReplay, onSubmit) {
+    inputEl.addEventListener('keydown', function (e) {
+      if (e.key === ' ' || e.code === 'Space') {
+        e.preventDefault();
+        if (getSession().active && getSession().current) {
+          synth.unlock();
+          onReplay();
+        }
+        return;
+      }
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        onSubmit();
+      }
+    });
+
+    inputEl.addEventListener('beforeinput', function (e) {
+      if (e.inputType === 'insertLineBreak' || e.inputType === 'insertParagraph') {
+        e.preventDefault();
+        onSubmit();
+      }
+    });
+
+    inputEl.addEventListener('input', function () {
+      if (inputEl.value.indexOf(' ') !== -1) {
+        inputEl.value = inputEl.value.replace(/\s+/g, '');
+        if (getSession().active && getSession().current) {
+          synth.unlock();
+          onReplay();
+        }
+      }
+    });
+  }
+
+  // ===== MODE 2: Code Groups =====
+  function getCodeGroupChars() {
+    if (settings.groupCharset === 'numbers') return data.parseCharacterSet(data.CHAR_PRESETS.numbers);
+    if (settings.groupCharset === 'mixed') return data.parseCharacterSet(data.CHAR_PRESETS.alphanumeric);
+    if (settings.groupCharset === 'custom') return state.activeChars.slice();
+    return data.parseCharacterSet(data.CHAR_PRESETS.letters);
+  }
+
+  function updateCgProgress() {
+    el.cgProgress.textContent = 'Group ' + cgSession.count + ' / ' + settings.sessionLength + ' · ' + cgSession.errors + ' err';
+  }
+
+  function updateCgControls() {
+    el.btnCgStart.textContent = cgSession.active ? 'Stop' : 'Start';
+    el.btnCgStart.classList.toggle('is-running', cgSession.active);
+    el.btnCgReplay.disabled = !cgSession.active || !cgSession.current;
+    el.btnCgSubmit.disabled = !cgSession.active || !cgSession.current;
+  }
+
+  function playCurrentCg() { playSessionItem(cgSession, el.cgLamp, el.cgStatus); }
+
+  function nextCgPrompt() {
+    if (!cgSession.active) return;
+    var next = words.generateSingleCodeGroup({
+      chars: getCodeGroupChars(),
+      groupLength: settings.groupLength,
+      lastGroup: cgSession.lastItem
+    });
+    cgSession.current = next;
+    cgSession.lastItem = next;
+    el.cgInput.value = '';
+    setBoxFeedback(el.cgFeedback, el.cgFeedbackMain, el.cgFeedbackSub, el.cgStatus, 'sending', '···', settings.copyBehindCue ? 'Wait until finished before typing' : 'Listen & type group, then Enter · Space replays', 'Sending…');
+    updateCgControls();
+    playCurrentCg();
+    focusNoScroll(el.cgInput);
+  }
+
+  function startCgSession() {
+    stopAllModes();
+    synth.unlock();
+    cgSession = createItemSession();
+    cgSession.active = true;
+    el.btnCgBumpSpeed.hidden = true;
+    updateCgProgress();
+    nextCgPrompt();
+  }
+
+  function submitCgAnswer() {
+    gradeAndAdvanceItem({
+      session: cgSession,
+      lampEl: el.cgLamp,
+      statusEl: el.cgStatus,
+      feedbackEl: el.cgFeedback,
+      mainEl: el.cgFeedbackMain,
+      subEl: el.cgFeedbackSub,
+      inputEl: el.cgInput,
+      bumpBtn: el.btnCgBumpSpeed,
+      updateProgress: updateCgProgress,
+      updateControls: updateCgControls,
+      nextPrompt: nextCgPrompt
+    });
+  }
+
+  // ===== MODE 3: Word Training =====
   function updateWordProgress() {
     el.wordProgress.textContent = 'Word ' + wordSession.count + ' / ' + settings.sessionLength + ' · ' + wordSession.errors + ' err';
   }
@@ -783,27 +752,7 @@
     el.btnWordSubmit.disabled = !wordSession.active || !wordSession.current;
   }
 
-  function playCurrentWord() {
-    if (!wordSession.active || !wordSession.current) return;
-    wordSession.audioEnded = false;
-    el.wordLamp.classList.add('is-sending');
-    el.wordStatus.textContent = 'Sending…';
-    synth.playSequence(wordSession.current, {
-      wpm: settings.wpm,
-      effectiveWpm: settings.effectiveWpm,
-      extraWordSpaces: 0,
-      riseTimeMs: settings.riseTimeMs,
-      frequency: settings.frequency,
-      volume: settings.volume,
-      startDelaySec: 0.08
-    }, function () {
-      wordSession.audioEnded = true;
-      el.wordLamp.classList.remove('is-sending');
-      if (wordSession.active) {
-        el.wordStatus.textContent = settings.copyBehindCue ? 'Ready — copy behind ✓' : 'Type & Enter';
-      }
-    });
-  }
+  function playCurrentWord() { playSessionItem(wordSession, el.wordLamp, el.wordStatus); }
 
   function nextWordPrompt() {
     if (!wordSession.active) return;
@@ -811,7 +760,7 @@
       enabledSets: settings.wordSets,
       customWords: settings.customWords,
       maxLength: settings.wordMaxLength,
-      lastWord: wordSession.lastWord
+      lastWord: wordSession.lastItem
     });
     if (!next) {
       wordSession.active = false;
@@ -820,70 +769,41 @@
       return;
     }
     wordSession.current = next;
-    wordSession.lastWord = next;
+    wordSession.lastItem = next;
     el.wordInput.value = '';
-    setBoxFeedback(el.wordFeedback, el.wordFeedbackMain, el.wordFeedbackSub, el.wordStatus, 'sending', '···', settings.copyBehindCue ? 'Wait until finished before typing' : 'Listen & type word, then Enter', 'Sending…');
+    setBoxFeedback(el.wordFeedback, el.wordFeedbackMain, el.wordFeedbackSub, el.wordStatus, 'sending', '···', settings.copyBehindCue ? 'Wait until finished before typing' : 'Listen & type word, then Enter · Space replays', 'Sending…');
     updateWordControls();
     playCurrentWord();
-    try { el.wordInput.focus({ preventScroll: true }); } catch (_e) { el.wordInput.focus(); }
+    focusNoScroll(el.wordInput);
   }
 
   function startWordSession() {
     stopAllModes();
     synth.unlock();
-    wordSession = { active: true, current: null, count: 0, errors: 0, totalChars: 0, errorChars: 0, audioEnded: false, lastWord: null, nextTimer: null };
+    wordSession = createItemSession();
+    wordSession.active = true;
     el.btnWordBumpSpeed.hidden = true;
     updateWordProgress();
     nextWordPrompt();
   }
 
   function submitWordAnswer() {
-    if (!wordSession.active || !wordSession.current) return;
-    clearWordTimer();
-    synth.stop();
-    el.wordLamp.classList.remove('is-sending');
-
-    var waited = wordSession.audioEnded;
-    var graded = words.gradeSingleItem(wordSession.current, el.wordInput.value);
-    wordSession.count += 1;
-    wordSession.totalChars += graded.expected.length;
-    wordSession.errorChars += graded.errorChars;
-    if (!graded.exactMatch) wordSession.errors += 1;
-
-    for (var i = 0; i < graded.charResults.length; i += 1) {
-      engine.recordGradedChar(state, graded.charResults[i].char, graded.charResults[i].ok);
-    }
-    persist();
-
-    var cbNote = settings.copyBehindCue ? (waited ? ' · Copied behind ✓' : ' · Started early') : '';
-    if (graded.exactMatch) {
-      setBoxFeedback(el.wordFeedback, el.wordFeedbackMain, el.wordFeedbackSub, el.wordStatus, 'icr', graded.expected + ' ✓', 'Exact match' + cbNote, 'Correct');
-    } else {
-      setBoxFeedback(el.wordFeedback, el.wordFeedbackMain, el.wordFeedbackSub, el.wordStatus, 'miss', graded.expected, 'You typed: ' + (graded.typed || '∅') + ' · Diff: ' + renderItemDiffText(graded.charDiffs) + cbNote, 'Missed');
-      if (settings.errorBuzzOnMiss) synth.playErrorBuzz({ volume: settings.volume });
-    }
-
-    wordSession.current = null;
-    updateWordProgress();
-    updateWordControls();
-
-    if (wordSession.count >= settings.sessionLength) {
-      wordSession.active = false;
-      var pass = wordSession.errors < 3 || (wordSession.totalChars > 0 && ((wordSession.totalChars - wordSession.errorChars) / wordSession.totalChars) >= 0.9);
-      el.btnWordBumpSpeed.hidden = !(pass && (settings.effectiveWpm < settings.wpm || settings.wpm < 45));
-      el.wordStatus.textContent = pass ? 'Round Passed!' : 'Round Complete';
-      updateWordControls();
-      return;
-    }
-
-    var delay = Math.max(550, getTiming().wordGapMs);
-    wordSession.nextTimer = setTimeout(function () {
-      wordSession.nextTimer = null;
-      nextWordPrompt();
-    }, graded.exactMatch ? delay : delay + 450);
+    gradeAndAdvanceItem({
+      session: wordSession,
+      lampEl: el.wordLamp,
+      statusEl: el.wordStatus,
+      feedbackEl: el.wordFeedback,
+      mainEl: el.wordFeedbackMain,
+      subEl: el.wordFeedbackSub,
+      inputEl: el.wordInput,
+      bumpBtn: el.btnWordBumpSpeed,
+      updateProgress: updateWordProgress,
+      updateControls: updateWordControls,
+      nextPrompt: nextWordPrompt
+    });
   }
 
-  // US Callsigns
+  // ===== MODE 4: US Callsigns =====
   function updateCallProgress() {
     el.callProgress.textContent = 'Call ' + callSession.count + ' / ' + settings.sessionLength + ' · ' + callSession.errors + ' err';
   }
@@ -895,91 +815,42 @@
     el.btnCallSubmit.disabled = !callSession.active || !callSession.current;
   }
 
-  function playCurrentCall() {
-    if (!callSession.active || !callSession.current) return;
-    callSession.audioEnded = false;
-    el.callLamp.classList.add('is-sending');
-    el.callStatus.textContent = 'Sending…';
-    synth.playSequence(callSession.current, {
-      wpm: settings.wpm,
-      effectiveWpm: settings.effectiveWpm,
-      extraWordSpaces: 0,
-      riseTimeMs: settings.riseTimeMs,
-      frequency: settings.frequency,
-      volume: settings.volume,
-      startDelaySec: 0.08
-    }, function () {
-      callSession.audioEnded = true;
-      el.callLamp.classList.remove('is-sending');
-      if (callSession.active) {
-        el.callStatus.textContent = settings.copyBehindCue ? 'Ready — copy behind ✓' : 'Type & Enter';
-      }
-    });
-  }
+  function playCurrentCall() { playSessionItem(callSession, el.callLamp, el.callStatus); }
 
   function nextCallPrompt() {
     if (!callSession.active) return;
     callSession.current = words.generateUsCallsign(Math.random, settings.callsignFormat);
     el.callInput.value = '';
-    setBoxFeedback(el.callFeedback, el.callFeedbackMain, el.callFeedbackSub, el.callStatus, 'sending', '···', settings.copyBehindCue ? 'Wait until finished before typing' : 'Listen & type US callsign, then Enter', 'Sending…');
+    setBoxFeedback(el.callFeedback, el.callFeedbackMain, el.callFeedbackSub, el.callStatus, 'sending', '···', settings.copyBehindCue ? 'Wait until finished before typing' : 'Listen & type US callsign, then Enter · Space replays', 'Sending…');
     updateCallControls();
     playCurrentCall();
-    try { el.callInput.focus({ preventScroll: true }); } catch (_e) { el.callInput.focus(); }
+    focusNoScroll(el.callInput);
   }
 
   function startCallSession() {
     stopAllModes();
     synth.unlock();
-    callSession = { active: true, current: null, count: 0, errors: 0, totalChars: 0, errorChars: 0, audioEnded: false, nextTimer: null };
+    callSession = createItemSession();
+    callSession.active = true;
     el.btnCallBumpSpeed.hidden = true;
     updateCallProgress();
     nextCallPrompt();
   }
 
   function submitCallAnswer() {
-    if (!callSession.active || !callSession.current) return;
-    clearCallTimer();
-    synth.stop();
-    el.callLamp.classList.remove('is-sending');
-
-    var waited = callSession.audioEnded;
-    var graded = words.gradeSingleItem(callSession.current, el.callInput.value);
-    callSession.count += 1;
-    callSession.totalChars += graded.expected.length;
-    callSession.errorChars += graded.errorChars;
-    if (!graded.exactMatch) callSession.errors += 1;
-
-    for (var i = 0; i < graded.charResults.length; i += 1) {
-      engine.recordGradedChar(state, graded.charResults[i].char, graded.charResults[i].ok);
-    }
-    persist();
-
-    var cbNote = settings.copyBehindCue ? (waited ? ' · Copied behind ✓' : ' · Started early') : '';
-    if (graded.exactMatch) {
-      setBoxFeedback(el.callFeedback, el.callFeedbackMain, el.callFeedbackSub, el.callStatus, 'icr', graded.expected + ' ✓', 'Exact match' + cbNote, 'Correct');
-    } else {
-      setBoxFeedback(el.callFeedback, el.callFeedbackMain, el.callFeedbackSub, el.callStatus, 'miss', graded.expected, 'You typed: ' + (graded.typed || '∅') + ' · Diff: ' + renderItemDiffText(graded.charDiffs) + cbNote, 'Missed');
-      if (settings.errorBuzzOnMiss) synth.playErrorBuzz({ volume: settings.volume });
-    }
-
-    callSession.current = null;
-    updateCallProgress();
-    updateCallControls();
-
-    if (callSession.count >= settings.sessionLength) {
-      callSession.active = false;
-      var pass = callSession.errors < 3 || (callSession.totalChars > 0 && ((callSession.totalChars - callSession.errorChars) / callSession.totalChars) >= 0.9);
-      el.btnCallBumpSpeed.hidden = !(pass && (settings.effectiveWpm < settings.wpm || settings.wpm < 45));
-      el.callStatus.textContent = pass ? 'Round Passed!' : 'Round Complete';
-      updateCallControls();
-      return;
-    }
-
-    var delay = Math.max(550, getTiming().wordGapMs);
-    callSession.nextTimer = setTimeout(function () {
-      callSession.nextTimer = null;
-      nextCallPrompt();
-    }, graded.exactMatch ? delay : delay + 450);
+    gradeAndAdvanceItem({
+      session: callSession,
+      lampEl: el.callLamp,
+      statusEl: el.callStatus,
+      feedbackEl: el.callFeedback,
+      mainEl: el.callFeedbackMain,
+      subEl: el.callFeedbackSub,
+      inputEl: el.callInput,
+      bumpBtn: el.btnCallBumpSpeed,
+      updateProgress: updateCallProgress,
+      updateControls: updateCallControls,
+      nextPrompt: nextCallPrompt
+    });
   }
 
   // ===== Stats Screen =====
@@ -996,16 +867,8 @@
     return wrap;
   }
 
-  function accValueClass(score) {
-    if (score >= 4) return 'is-fast';
-    if (score >= 2) return 'is-slow';
-    return 'is-weak';
-  }
-
-  function rtValueClass(avgRtMs, targetMs) {
-    if (avgRtMs === null || avgRtMs === undefined) return '';
-    return avgRtMs <= targetMs ? 'is-fast' : 'is-slow';
-  }
+  function accValueClass(score) { return score >= 4 ? 'is-fast' : (score >= 2 ? 'is-slow' : 'is-weak'); }
+  function rtValueClass(avgRtMs, targetMs) { return (avgRtMs === null || avgRtMs === undefined) ? '' : (avgRtMs <= targetMs ? 'is-fast' : 'is-slow'); }
 
   function renderRankingList(container, items, mode, targetMs, emptyMessage) {
     container.innerHTML = '';
@@ -1265,61 +1128,38 @@
 
   // Mode tabs
   for (var m = 0; m < modeButtons.length; m += 1) {
-    modeButtons[m].addEventListener('click', function (e) {
-      switchMode(e.currentTarget.dataset.mode);
-    });
+    modeButtons[m].addEventListener('click', function (e) { switchMode(e.currentTarget.dataset.mode); });
   }
 
-  // Morse Machine controls
+  // Single Character controls
   el.btnToggleRun.addEventListener('click', function () { if (isRunning) pauseMachine(); else startMachine(); });
-  el.btnReplay.addEventListener('click', function () {
-    handleMachineReplay();
-    if (isRunning) try { el.keyInput.focus({ preventScroll: true }); } catch (_e) { el.keyInput.focus(); }
-  });
-  el.btnSkip.addEventListener('click', function () {
-    handleMachineSkip();
-    if (isRunning) try { el.keyInput.focus({ preventScroll: true }); } catch (_e) { el.keyInput.focus(); }
-  });
+  el.btnReplay.addEventListener('click', function () { handleMachineReplay(); if (isRunning) focusNoScroll(el.keyInput); });
+  el.btnSkip.addEventListener('click', function () { handleMachineSkip(); if (isRunning) focusNoScroll(el.keyInput); });
+
+  // Copy Behind toggles (shared across Code Groups, Words, Callsigns)
+  function bindCopyBehindToggle(toggleEl) {
+    toggleEl.addEventListener('change', function () {
+      settings.copyBehindCue = !!toggleEl.checked;
+      syncCopyBehindToggles();
+      persist();
+    });
+  }
+  bindCopyBehindToggle(el.toggleCgCopyBehind);
+  bindCopyBehindToggle(el.toggleWordCopyBehind);
+  bindCopyBehindToggle(el.toggleCallCopyBehind);
 
   // Code Groups controls
   for (var cgc = 0; cgc < cgCharsetButtons.length; cgc += 1) {
-    cgCharsetButtons[cgc].addEventListener('click', function (e) {
-      settings.groupCharset = e.currentTarget.dataset.cgCharset;
-      syncModeConfigUI();
-      persist();
-    });
+    cgCharsetButtons[cgc].addEventListener('click', function (e) { settings.groupCharset = e.currentTarget.dataset.cgCharset; syncModeConfigUI(); persist(); });
   }
   for (var cgl = 0; cgl < cgLenButtons.length; cgl += 1) {
-    cgLenButtons[cgl].addEventListener('click', function (e) {
-      settings.groupLength = Number(e.currentTarget.dataset.cgLen);
-      syncModeConfigUI();
-      persist();
-    });
+    cgLenButtons[cgl].addEventListener('click', function (e) { settings.groupLength = Number(e.currentTarget.dataset.cgLen); syncModeConfigUI(); persist(); });
   }
-  for (var cgd = 0; cgd < cgDurButtons.length; cgd += 1) {
-    cgDurButtons[cgd].addEventListener('click', function (e) {
-      settings.groupDurationSec = Number(e.currentTarget.dataset.cgDur);
-      syncModeConfigUI();
-      persist();
-    });
-  }
-  el.btnEwsDown.addEventListener('click', function () {
-    settings.extraWordSpaces = Math.max(0, settings.extraWordSpaces - 1);
-    syncSpeedUI();
-    persist();
-  });
-  el.btnEwsUp.addEventListener('click', function () {
-    settings.extraWordSpaces = Math.min(5, settings.extraWordSpaces + 1);
-    syncSpeedUI();
-    persist();
-  });
-  el.btnCgStart.addEventListener('click', startCodeGroups);
-  el.btnCgStop.addEventListener('click', finishCodeGroups);
-  el.btnCgRepeat.addEventListener('click', startCodeGroups);
-  el.btnCgBumpSpeed.addEventListener('click', function () {
-    bumpEffectiveWpm();
-    startCodeGroups();
-  });
+  el.btnCgStart.addEventListener('click', function () { if (cgSession.active) stopAllModes(); else startCgSession(); });
+  el.btnCgReplay.addEventListener('click', function () { synth.unlock(); playCurrentCg(); focusNoScroll(el.cgInput); });
+  el.btnCgSubmit.addEventListener('click', submitCgAnswer);
+  el.btnCgBumpSpeed.addEventListener('click', function () { bumpEffectiveWpm(); startCgSession(); });
+  bindItemInputEvents(el.cgInput, function () { return cgSession; }, playCurrentCg, submitCgAnswer);
 
   // Word Training controls
   for (var ws = 0; ws < wordSetButtons.length; ws += 1) {
@@ -1336,17 +1176,8 @@
     });
   }
   for (var wl = 0; wl < wordLenButtons.length; wl += 1) {
-    wordLenButtons[wl].addEventListener('click', function (e) {
-      settings.wordMaxLength = Number(e.currentTarget.dataset.wordLen);
-      syncModeConfigUI();
-      persist();
-    });
+    wordLenButtons[wl].addEventListener('click', function (e) { settings.wordMaxLength = Number(e.currentTarget.dataset.wordLen); syncModeConfigUI(); persist(); });
   }
-  el.toggleWordCopyBehind.addEventListener('change', function () {
-    settings.copyBehindCue = !!el.toggleWordCopyBehind.checked;
-    el.toggleCallCopyBehind.checked = settings.copyBehindCue;
-    persist();
-  });
   el.btnSaveCustomWords.addEventListener('click', function () {
     settings.customWords = el.customWordsInput.value;
     var parsed = words.parseCustomWords(settings.customWords);
@@ -1354,43 +1185,20 @@
     persist();
   });
   el.btnWordStart.addEventListener('click', function () { if (wordSession.active) stopAllModes(); else startWordSession(); });
-  el.btnWordReplay.addEventListener('click', function () { synth.unlock(); playCurrentWord(); });
+  el.btnWordReplay.addEventListener('click', function () { synth.unlock(); playCurrentWord(); focusNoScroll(el.wordInput); });
   el.btnWordSubmit.addEventListener('click', submitWordAnswer);
   el.btnWordBumpSpeed.addEventListener('click', function () { bumpEffectiveWpm(); startWordSession(); });
-  el.wordInput.addEventListener('keydown', function (e) {
-    if (e.key === 'Enter') { e.preventDefault(); submitWordAnswer(); }
-    else if ((e.key === ' ' || e.code === 'Space') && el.wordInput.value === '' && wordSession.active) {
-      e.preventDefault();
-      synth.unlock();
-      playCurrentWord();
-    }
-  });
+  bindItemInputEvents(el.wordInput, function () { return wordSession; }, playCurrentWord, submitWordAnswer);
 
   // US Callsigns controls
   for (var cf = 0; cf < callFormatButtons.length; cf += 1) {
-    callFormatButtons[cf].addEventListener('click', function (e) {
-      settings.callsignFormat = e.currentTarget.dataset.callFormat;
-      syncModeConfigUI();
-      persist();
-    });
+    callFormatButtons[cf].addEventListener('click', function (e) { settings.callsignFormat = e.currentTarget.dataset.callFormat; syncModeConfigUI(); persist(); });
   }
-  el.toggleCallCopyBehind.addEventListener('change', function () {
-    settings.copyBehindCue = !!el.toggleCallCopyBehind.checked;
-    el.toggleWordCopyBehind.checked = settings.copyBehindCue;
-    persist();
-  });
   el.btnCallStart.addEventListener('click', function () { if (callSession.active) stopAllModes(); else startCallSession(); });
-  el.btnCallReplay.addEventListener('click', function () { synth.unlock(); playCurrentCall(); });
+  el.btnCallReplay.addEventListener('click', function () { synth.unlock(); playCurrentCall(); focusNoScroll(el.callInput); });
   el.btnCallSubmit.addEventListener('click', submitCallAnswer);
   el.btnCallBumpSpeed.addEventListener('click', function () { bumpEffectiveWpm(); startCallSession(); });
-  el.callInput.addEventListener('keydown', function (e) {
-    if (e.key === 'Enter') { e.preventDefault(); submitCallAnswer(); }
-    else if ((e.key === ' ' || e.code === 'Space') && el.callInput.value === '' && callSession.active) {
-      e.preventDefault();
-      synth.unlock();
-      playCurrentCall();
-    }
-  });
+  bindItemInputEvents(el.callInput, function () { return callSession; }, playCurrentCall, submitCallAnswer);
 
   // Stats controls & audition
   el.btnStatsSort.addEventListener('click', function () {
@@ -1438,16 +1246,6 @@
   // Settings modal sliders & toggles
   el.settingEffWpm.addEventListener('input', function () { setEffectiveWpm(el.settingEffWpm.value); });
   el.settingWpm.addEventListener('input', function () { setCharWpm(el.settingWpm.value); });
-  el.settingEws.addEventListener('input', function () {
-    settings.extraWordSpaces = Number(el.settingEws.value);
-    syncSpeedUI();
-    persist();
-  });
-  el.settingStartDelay.addEventListener('input', function () {
-    settings.startDelaySec = Number(el.settingStartDelay.value);
-    el.valStartDelay.textContent = settings.startDelaySec + ' s';
-    persist();
-  });
   for (var sl = 0; sl < sessionLenButtons.length; sl += 1) {
     sessionLenButtons[sl].addEventListener('click', function (e) {
       settings.sessionLength = Number(e.currentTarget.dataset.sessionLen);
@@ -1470,7 +1268,7 @@
       var url = URL.createObjectURL(blob);
       var a = document.createElement('a');
       a.href = url;
-      a.download = 'cwmobile-icr-backup.json';
+      a.download = 'morse-mobile-backup.json';
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
@@ -1501,11 +1299,10 @@
   });
   el.btnResetData.addEventListener('click', function () {
     var ok = typeof window.confirm === 'function'
-      ? window.confirm('Reset all stats, accuracy scores, rolling speeds, and Code Groups history? Your character set and settings will be kept.')
+      ? window.confirm('Reset all stats, accuracy scores, and rolling speeds? Your character set and settings will be kept.')
       : true;
     if (!ok) return;
     engine.resetProgress(state);
-    el.cgResults.hidden = true;
     updateRtMeter(null);
     updateMetrics();
     if (activeView === 'stats') renderStats();
@@ -1513,7 +1310,7 @@
     setInlineMessage(el.dataStatus, 'Stats reset.', 'ok');
   });
 
-  // Zero-duplicate Mobile + Desktop keyboard bridge (Morse Machine)
+  // Zero-duplicate Mobile + Desktop keyboard bridge (Single Character)
   el.keyInput.addEventListener('keydown', function (e) {
     if (e.key === ' ' || e.code === 'Space') { e.preventDefault(); handleMachineReplay(); return; }
     if (e.key === 'Enter') { e.preventDefault(); handleMachineSkip(); return; }
@@ -1543,15 +1340,25 @@
       if (e.key === 'Escape') { e.preventDefault(); switchView('practice'); }
       return;
     }
-    if (settings.practiceMode !== 'machine') {
-      if (e.key === 'Escape') { e.preventDefault(); stopAllModes(); }
-      return;
-    }
+
     var target = e.target;
-    if (target === el.keyInput) return;
-    if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.tagName === 'BUTTON')) {
+    var isField = target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.tagName === 'BUTTON');
+
+    if (settings.practiceMode !== 'machine') {
+      if (e.key === 'Escape') { e.preventDefault(); stopAllModes(); return; }
+      if (!isField && (e.key === ' ' || e.code === 'Space')) {
+        if (settings.practiceMode === 'groups' && cgSession.active && cgSession.current) {
+          e.preventDefault(); synth.unlock(); playCurrentCg(); focusNoScroll(el.cgInput);
+        } else if (settings.practiceMode === 'words' && wordSession.active && wordSession.current) {
+          e.preventDefault(); synth.unlock(); playCurrentWord(); focusNoScroll(el.wordInput);
+        } else if (settings.practiceMode === 'callsigns' && callSession.active && callSession.current) {
+          e.preventDefault(); synth.unlock(); playCurrentCall(); focusNoScroll(el.callInput);
+        }
+      }
       return;
     }
+
+    if (target === el.keyInput || isField) return;
     if (e.key === ' ' || e.code === 'Space') { e.preventDefault(); handleMachineReplay(); return; }
     if (e.key === 'Enter') { e.preventDefault(); handleMachineSkip(); return; }
     if (e.key === 'Escape') { e.preventDefault(); if (isRunning) pauseMachine(); else startMachine(); return; }

@@ -1,13 +1,13 @@
-# CW Morse Machine — ICR
+# Morse Mobile
 
-A zero-build-step, mobile-first Vanilla HTML/CSS/JS Morse code trainer covering the CWops / LCWO ICR training model alongside an adaptive single-character **Morse Machine**. Open `index.html` directly in a browser or deploy straight to GitHub Pages.
+A zero-build-step, mobile-first Vanilla HTML/CSS/JS Morse code trainer supporting **Single Character** ICR drills, **Code Groups**, configurable **Words** (`States`, `POTA`, `QSO`, `Custom`), and **US Callsigns**. Open `index.html` directly in a browser or deploy straight to GitHub Pages.
 
 ## Features
 
-- **Unified Effective Speed Model**: One prominent **Effective Speed** control drives both ARRL PARIS Farnsworth spacing between characters and the Morse Machine ICR target (`round(12000 / Effective WPM)`), paired with an independent **Character Speed** (`10–45 WPM`).
+- **Unified Effective Speed Model**: One prominent **Effective Speed** control drives both ARRL PARIS Farnsworth spacing between characters and the Single Character ICR target (`round(12000 / Effective WPM)`), paired with an independent **Character Speed** (`10–45 WPM`).
 - **Four Practice Modes**:
-  - **Morse Machine**: Single-character instant feedback with reaction-time meter, 5-point accuracy scale (`+1` right, `−2` wrong), spoiler-free retries, failure buzzer, and adaptive frequency weighting.
-  - **Code Groups**: Continuous timed copy (`30s / 1m / 2m`) with group lengths `1–5`, `Letters / Figures / Mixed / Custom` sets, Extra Word Spacing (EWS), start delay, group-by-group error diff, and a 5-run rolling average.
+  - **Single Character**: Instant single-character feedback with reaction-time meter, 5-point accuracy scale (`+1` right, `−2` wrong), spoiler-free retries, failure buzzer, and adaptive frequency weighting.
+  - **Code Groups**: Group-by-group drills (lengths `1–5`) using `Letters / Figures / Mixed / Custom` sets. Type each group and press `Enter` for instant diff feedback; `Space` replays.
   - **Words**: Configurable word sets — **States** (all 50 US abbreviations), **POTA** (park exchanges & generated IDs like `US1482`), **QSO** abbreviations, and **Custom** words — with optional max word length (`2–5`) and Copy Behind cue.
   - **US Callsigns**: FCC-valid US callsigns (`1×2`, `2×1`, `2×2`, `1×3`, and `2×3` excluding invalid `A*` 2×3 prefixes), with an `All US` / `Short` toggle and Copy Behind cue.
 - **Customizable Character Set**: Presets (`A–Z`, `0–9`, `A–Z + 0–9`, `.,?/`, `Prosigns`, `All 47`), custom input (supporting `<AR><SK><BT>` bracketed tokens), and individual character toggles.
@@ -15,14 +15,14 @@ A zero-build-step, mobile-first Vanilla HTML/CSS/JS Morse code trainer covering 
 - **Web Audio CW Synthesizer**: PARIS-timed sine-wave CW tone with raised-cosine rise/fall shaping (configurable frequency, rise/fall time, and volume) and a crisp dual-triangle failure buzzer.
 - **Local Persistence & Backups**: Auto-saves to `localStorage` with validated JSON export, import, and reset.
 
-## Morse Machine Controls
+## Controls
 
 | Key | Action |
 | --- | --- |
-| `Space` | Repeat current character (or Start when idle) |
-| `Enter` | Skip current character & reveal the answer |
-| Any other key | Submit your answer |
-| `Esc` | Pause / Resume, return from Stats, or close modal |
+| `Space` | Replay current item in any mode (or Start in Single Character) |
+| `Enter` | Submit group/word/callsign, or Skip & reveal in Single Character |
+| Any other key | Submit answer in Single Character mode |
+| `Esc` | Pause / Stop, return from Stats, or close modal |
 
 ## Prosign Key Mappings
 
