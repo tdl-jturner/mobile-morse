@@ -14,8 +14,6 @@
   const DEFAULT_SETTINGS = {
     wpm: 25,
     effectiveWpm: 15,
-    extraWordSpaces: 0,
-    startDelaySec: 2,
     frequency: 600,
     riseTimeMs: 5,
     volume: 0.7,
@@ -24,7 +22,6 @@
     statsSort: 'set',
     practiceMode: 'machine',
     groupLength: 2,
-    groupDurationSec: 60,
     groupCharset: 'letters',
     wordSets: ['states', 'pota', 'qso'],
     customWords: '',
@@ -37,7 +34,6 @@
   const VALID_STATS_SORTS = ['set', 'accuracy', 'timing'];
   const VALID_MODES = ['machine', 'groups', 'words', 'callsigns'];
   const VALID_GROUP_CHARSETS = ['letters', 'numbers', 'mixed', 'custom'];
-  const VALID_GROUP_DURATIONS = [30, 60, 120, 180];
   const VALID_WORD_SETS = ['states', 'pota', 'qso', 'custom'];
   const VALID_WORD_MAX_LENS = [0, 2, 3, 4, 5];
   const VALID_CALL_FORMATS = ['all', 'short'];
@@ -78,9 +74,6 @@
       effectiveWpm = Math.round(clamp(12000 / src.icrTargetMs, 5, wpm, effectiveWpm));
     }
 
-    var groupDurationSec = VALID_GROUP_DURATIONS.indexOf(Number(src.groupDurationSec)) !== -1
-      ? Number(src.groupDurationSec)
-      : DEFAULT_SETTINGS.groupDurationSec;
     var wordMaxLength = VALID_WORD_MAX_LENS.indexOf(Number(src.wordMaxLength)) !== -1
       ? Number(src.wordMaxLength)
       : DEFAULT_SETTINGS.wordMaxLength;
@@ -91,8 +84,6 @@
     return {
       wpm: wpm,
       effectiveWpm: effectiveWpm,
-      extraWordSpaces: Math.round(clamp(src.extraWordSpaces, 0, 5, DEFAULT_SETTINGS.extraWordSpaces)),
-      startDelaySec: Math.round(clamp(src.startDelaySec, 0, 5, DEFAULT_SETTINGS.startDelaySec)),
       frequency: Math.round(clamp(src.frequency, 350, 1000, DEFAULT_SETTINGS.frequency)),
       riseTimeMs: Math.round(clamp(src.riseTimeMs, 2, 15, DEFAULT_SETTINGS.riseTimeMs)),
       volume: Math.round(clamp(src.volume, 0, 1, DEFAULT_SETTINGS.volume) * 100) / 100,
@@ -101,7 +92,6 @@
       statsSort: VALID_STATS_SORTS.indexOf(src.statsSort) !== -1 ? src.statsSort : DEFAULT_SETTINGS.statsSort,
       practiceMode: VALID_MODES.indexOf(src.practiceMode) !== -1 ? src.practiceMode : DEFAULT_SETTINGS.practiceMode,
       groupLength: Math.round(clamp(src.groupLength, 1, 5, DEFAULT_SETTINGS.groupLength)),
-      groupDurationSec: groupDurationSec,
       groupCharset: VALID_GROUP_CHARSETS.indexOf(src.groupCharset) !== -1 ? src.groupCharset : DEFAULT_SETTINGS.groupCharset,
       wordSets: sanitizeWordSets(src.wordSets),
       customWords: typeof src.customWords === 'string' ? src.customWords.slice(0, 4000) : '',
@@ -144,23 +134,6 @@
     return rts;
   }
 
-  function sanitizeGroupRuns(raw) {
-    if (!Array.isArray(raw)) return [];
-    var out = [];
-    for (var i = 0; i < raw.length; i += 1) {
-      var r = raw[i];
-      if (!r || typeof r !== 'object') continue;
-      out.push({
-        pct: Math.round(clamp(r.pct, 0, 100, 0)),
-        errors: sanitizeNonNegInt(r.errors),
-        groupLength: Math.round(clamp(r.groupLength, 1, 5, 2)),
-        effectiveWpm: Math.round(clamp(r.effectiveWpm, 5, 45, 15)),
-        charset: VALID_GROUP_CHARSETS.indexOf(r.charset) !== -1 ? r.charset : 'letters'
-      });
-    }
-    return out.slice(-5);
-  }
-
   function sanitizeProgress(raw) {
     var src = (raw && typeof raw === 'object') ? raw : {};
     var parsedActive = data.parseCharacterSet(src.activeChars);
@@ -182,45 +155,44 @@
           state.charStats[c] = {
             attempts: sanitizeNonNegInt(st.attempts),
             correct: sanitizeNonNegInt(st.correct),
-            icrHits: sanitizeNonNegInt(st.icrHits),
-            slowHits: sanitizeNonNegInt(st.slowHits),
             misses: sanitizeNonNegInt(st.misses),
             accScore: accScore,
             recentRts: recentRts,
             avgRtMs: engine.computeRollingAvg(recentRts),
-            bestRtMs: sanitizeNullableMs(st.bestRtMs),
-            lastRtMs: sanitizeNullableMs(st.lastRtMs)
+            bestRtMs: sanitizeNullableMs(st.bestRtMs)
           };
         }
       }
     }
 
-    if (src.lifetime && typeof src.lifetime === 'object') {
-      state.lifetime = {
-        attempts: sanitizeNonNegInt(src.lifetime.attempts),
-        correct: sanitizeNonNegInt(src.lifetime.correct),
-        icrHits: sanitizeNonNegInt(src.lifetime.icrHits),
-        misses: sanitizeNonNegInt(src.lifetime.misses),
-        bestStreak: sanitizeNonNegInt(src.lifetime.bestStreak)
-      };
-    }
-
-    state.recentGroupRuns = sanitizeGroupRuns(src.recentGroupRuns);
     return { ok: true, progress: state };
   }
 
   function serializeProgress(engineState) {
+    var charStats = {};
+    for (var i = 0; i < data.ALL_CHARS.length; i += 1) {
+      var ch = data.ALL_CHARS[i];
+      var st = engineState.charStats[ch];
+      if (!st) continue;
+      charStats[ch] = {
+        attempts: st.attempts,
+        correct: st.correct,
+        misses: st.misses,
+        accScore: st.accScore,
+        recentRts: Array.isArray(st.recentRts) ? st.recentRts.slice() : [],
+        avgRtMs: st.avgRtMs,
+        bestRtMs: st.bestRtMs
+      };
+    }
     return {
       activeChars: engineState.activeChars.slice(),
-      charStats: JSON.parse(JSON.stringify(engineState.charStats)),
-      lifetime: Object.assign({}, engineState.lifetime),
-      recentGroupRuns: Array.isArray(engineState.recentGroupRuns) ? engineState.recentGroupRuns.slice(-5) : []
+      charStats: charStats
     };
   }
 
   function serializeExport(settings, engineState) {
     return {
-      app: 'cwmobile-icr',
+      app: 'morse-mobile',
       version: 2,
       exportedAt: new Date().toISOString(),
       settings: sanitizeSettings(settings),

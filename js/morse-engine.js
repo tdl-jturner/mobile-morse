@@ -32,14 +32,11 @@
     return {
       attempts: 0,
       correct: 0,
-      icrHits: 0,
-      slowHits: 0,
       misses: 0,
       accScore: INITIAL_ACC_SCORE,
       recentRts: [],
       avgRtMs: null,
-      bestRtMs: null,
-      lastRtMs: null
+      bestRtMs: null
     };
   }
 
@@ -53,16 +50,6 @@
       bestStreak: 0,
       rtSumMs: 0,
       rtCount: 0
-    };
-  }
-
-  function createLifetimeStats() {
-    return {
-      attempts: 0,
-      correct: 0,
-      icrHits: 0,
-      misses: 0,
-      bestStreak: 0
     };
   }
 
@@ -83,10 +70,9 @@
       activeChars: activeChars,
       charStats: charStats,
       session: createSessionStats(),
-      lifetime: createLifetimeStats(),
-      recentGroupRuns: [],
       currentChar: null,
       missedCurrent: false,
+      replayedCurrent: false,
       recentHistory: []
     };
   }
@@ -116,6 +102,7 @@
     state.activeChars = parsed;
     state.currentChar = null;
     state.missedCurrent = false;
+    state.replayedCurrent = false;
     state.recentHistory = [];
     return { ok: true, activeChars: parsed.slice() };
   }
@@ -128,17 +115,20 @@
     ensureCharEntry(state, ch);
     var stat = state.charStats[ch];
     stat.attempts += 1;
-    state.lifetime.attempts += 1;
     if (isCorrect) {
       stat.correct += 1;
-      state.lifetime.correct += 1;
       stat.accScore = Math.min(MAX_ACC_SCORE, stat.accScore + ACC_RIGHT_DELTA);
     } else {
       stat.misses += 1;
-      state.lifetime.misses += 1;
       stat.accScore = Math.max(MIN_ACC_SCORE, stat.accScore + ACC_WRONG_DELTA);
     }
     return true;
+  }
+
+  function markReplayed(state) {
+    if (state && state.currentChar) {
+      state.replayedCurrent = true;
+    }
   }
 
   function computeSelectionWeight(stat, icrTargetMs) {
@@ -214,6 +204,7 @@
 
     state.currentChar = chosen;
     state.missedCurrent = false;
+    state.replayedCurrent = false;
     var nextHist = history.slice(-1);
     nextHist.push(chosen);
     state.recentHistory = nextHist;
@@ -227,9 +218,6 @@
     state.session.attempts += 1;
     state.session.misses += 1;
     state.session.streak = 0;
-
-    state.lifetime.attempts += 1;
-    state.lifetime.misses += 1;
 
     stat.attempts += 1;
     stat.misses += 1;
@@ -254,7 +242,7 @@
 
     if (typed === target) {
       if (!state.missedCurrent) {
-        var isIcr = rtMs <= icrTargetMs;
+        var afterReplay = !!state.replayedCurrent;
 
         state.session.attempts += 1;
         state.session.correct += 1;
@@ -262,19 +250,36 @@
         if (state.session.streak > state.session.bestStreak) {
           state.session.bestStreak = state.session.streak;
         }
-        state.session.rtSumMs += rtMs;
-        state.session.rtCount += 1;
-
-        state.lifetime.attempts += 1;
-        state.lifetime.correct += 1;
-        if (state.session.streak > state.lifetime.bestStreak) {
-          state.lifetime.bestStreak = state.session.streak;
-        }
 
         stat.attempts += 1;
         stat.correct += 1;
         stat.accScore = Math.min(MAX_ACC_SCORE, stat.accScore + ACC_RIGHT_DELTA);
-        stat.lastRtMs = rtMs;
+
+        if (afterReplay) {
+          state.currentChar = null;
+          state.missedCurrent = false;
+          state.replayedCurrent = false;
+
+          return {
+            ignored: false,
+            correct: true,
+            afterMiss: false,
+            afterReplay: true,
+            isIcr: false,
+            rtMs: rtMs,
+            avgRtMs: stat.avgRtMs,
+            accScore: stat.accScore,
+            icrTargetMs: icrTargetMs,
+            target: target,
+            typed: typed,
+            shouldAdvance: true
+          };
+        }
+
+        var isIcr = rtMs <= icrTargetMs;
+        state.session.rtSumMs += rtMs;
+        state.session.rtCount += 1;
+
         stat.bestRtMs = stat.bestRtMs === null ? rtMs : Math.min(stat.bestRtMs, rtMs);
         stat.recentRts.push(rtMs);
         if (stat.recentRts.length > RT_WINDOW_SIZE) {
@@ -284,19 +289,17 @@
 
         if (isIcr) {
           state.session.icrHits += 1;
-          state.lifetime.icrHits += 1;
-          stat.icrHits += 1;
-        } else {
-          stat.slowHits += 1;
         }
 
         state.currentChar = null;
         state.missedCurrent = false;
+        state.replayedCurrent = false;
 
         return {
           ignored: false,
           correct: true,
           afterMiss: false,
+          afterReplay: false,
           isIcr: isIcr,
           rtMs: rtMs,
           avgRtMs: stat.avgRtMs,
@@ -310,10 +313,12 @@
 
       state.currentChar = null;
       state.missedCurrent = false;
+      state.replayedCurrent = false;
       return {
         ignored: false,
         correct: true,
         afterMiss: true,
+        afterReplay: false,
         isIcr: false,
         rtMs: rtMs,
         avgRtMs: stat.avgRtMs,
@@ -352,6 +357,7 @@
     }
     state.currentChar = null;
     state.missedCurrent = false;
+    state.replayedCurrent = false;
     return {
       ignored: false,
       skipped: true,
@@ -363,24 +369,47 @@
   function getCharacterRankings(state, limit, icrTargetMs) {
     var safeLimit = (typeof limit === 'number' && limit > 0) ? Math.floor(limit) : 5;
     var active = state.activeChars || [];
+    var activeSet = new Set();
     var all = [];
     var untestedCount = 0;
 
     for (var i = 0; i < active.length; i += 1) {
       var ch = active[i];
+      activeSet.add(ch);
       ensureCharEntry(state, ch);
       var st = state.charStats[ch];
       var accPct = st.attempts > 0 ? Math.round((st.correct / st.attempts) * 100) : null;
       if (st.attempts === 0) untestedCount += 1;
       all.push({
         char: ch,
-        index: i,
+        index: all.length,
+        inActiveSet: true,
         stat: st,
         accScore: st.accScore,
         avgRtMs: st.avgRtMs,
         accPct: accPct,
         attempts: st.attempts,
         selectionWeight: computeSelectionWeight(st, icrTargetMs)
+      });
+    }
+
+    for (var k = 0; k < data.ALL_CHARS.length; k += 1) {
+      var extraCh = data.ALL_CHARS[k];
+      if (activeSet.has(extraCh)) continue;
+      var extraSt = state.charStats[extraCh];
+      if (!extraSt || extraSt.attempts <= 0) continue;
+      ensureCharEntry(state, extraCh);
+      extraSt = state.charStats[extraCh];
+      all.push({
+        char: extraCh,
+        index: all.length,
+        inActiveSet: false,
+        stat: extraSt,
+        accScore: extraSt.accScore,
+        avgRtMs: extraSt.avgRtMs,
+        accPct: Math.round((extraSt.correct / extraSt.attempts) * 100),
+        attempts: extraSt.attempts,
+        selectionWeight: computeSelectionWeight(extraSt, icrTargetMs)
       });
     }
 
@@ -439,10 +468,9 @@
     }
     state.activeChars = active;
     state.session = createSessionStats();
-    state.lifetime = createLifetimeStats();
-    state.recentGroupRuns = [];
     state.currentChar = null;
     state.missedCurrent = false;
+    state.replayedCurrent = false;
     state.recentHistory = [];
     return state;
   }
@@ -461,10 +489,10 @@
     computeSelectionWeight: computeSelectionWeight,
     createCharStat: createCharStat,
     createSessionStats: createSessionStats,
-    createLifetimeStats: createLifetimeStats,
     createDefaultState: createDefaultState,
     setActiveChars: setActiveChars,
     recordGradedChar: recordGradedChar,
+    markReplayed: markReplayed,
     selectNextChar: selectNextChar,
     submitAnswer: submitAnswer,
     skipCurrent: skipCurrent,

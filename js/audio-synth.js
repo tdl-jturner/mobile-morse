@@ -5,63 +5,21 @@
     ? require('./morse-data.js')
     : (global.CWMachine && global.CWMachine.data);
 
-  function computeFarnsworthTiming(charWpm, effectiveWpm, extraWordSpaces) {
+  function computeFarnsworthTiming(charWpm, effectiveWpm) {
     var c = Math.max(5, Math.min(60, Number(charWpm) || 25));
     var s = Math.max(5, Math.min(c, Number(effectiveWpm) || c));
-    var ews = Math.max(0, Math.min(10, Number(extraWordSpaces) || 0));
     var dit = 1.2 / c;
     // ARRL PARIS Farnsworth timing: ta = (60*c - 37.2*s) / (c*s), tc = (3/19)*ta, tw = (7/19)*ta
     var ta = (60 * c - 37.2 * s) / (c * s);
     var tc = (3 / 19) * ta;
     var tw = (7 / 19) * ta;
-    var wordGap = tw * (1 + ews);
     return {
       dit: dit,
       interCharSec: tc,
       interWordSec: tw,
-      wordGapSec: wordGap,
+      wordGapSec: tw,
       interCharMs: Math.round(tc * 1000),
-      wordGapMs: Math.round(wordGap * 1000)
-    };
-  }
-
-  function computeFarnsworthDelayMs(charWpm, effectiveWpm) {
-    return computeFarnsworthTiming(charWpm, effectiveWpm, 0).interCharMs;
-  }
-
-  function buildMorseSchedule(pattern, wpm, riseTimeMs) {
-    var safeWpm = Math.max(5, Math.min(60, Number(wpm) || 20));
-    var safeRiseMs = Math.max(0, Number(riseTimeMs) || 5);
-    var dit = 1.2 / safeWpm;
-    var dah = 3 * dit;
-    var gap = dit;
-    var rise = Math.min(safeRiseMs / 1000, dit * 0.4);
-
-    var str = String(pattern || '');
-    var elements = [];
-    var cursor = 0;
-
-    for (var i = 0; i < str.length; i += 1) {
-      var sym = str[i];
-      if (sym !== '.' && sym !== '-') continue;
-      var dur = sym === '.' ? dit : dah;
-      elements.push({
-        start: cursor,
-        end: cursor + dur,
-        symbol: sym
-      });
-      cursor += dur;
-      if (i < str.length - 1) {
-        cursor += gap;
-      }
-    }
-
-    return {
-      totalDuration: cursor,
-      totalDurationMs: Math.round(cursor * 1000),
-      dit: dit,
-      rise: rise,
-      elements: elements
+      wordGapMs: Math.round(tw * 1000)
     };
   }
 
@@ -69,10 +27,9 @@
     var opts = options || {};
     var charWpm = typeof opts.wpm === 'number' ? opts.wpm : 25;
     var effectiveWpm = typeof opts.effectiveWpm === 'number' ? opts.effectiveWpm : charWpm;
-    var extraWordSpaces = typeof opts.extraWordSpaces === 'number' ? opts.extraWordSpaces : 0;
     var riseTimeMs = typeof opts.riseTimeMs === 'number' ? opts.riseTimeMs : 5;
 
-    var timing = computeFarnsworthTiming(charWpm, effectiveWpm, extraWordSpaces);
+    var timing = computeFarnsworthTiming(charWpm, effectiveWpm);
     var dit = timing.dit;
     var dah = 3 * dit;
     var intraGap = dit;
@@ -185,9 +142,12 @@
     if (this.ctx && oscs.length > 0 && gain) {
       var now = this.ctx.currentTime;
       try {
-        gain.gain.cancelScheduledValues(now);
-        var currentVal = Math.max(0, gain.gain.value);
-        gain.gain.setValueAtTime(currentVal, now);
+        if (typeof gain.gain.cancelAndHoldAtTime === 'function') {
+          gain.gain.cancelAndHoldAtTime(now);
+        } else {
+          gain.gain.cancelScheduledValues(now);
+          gain.gain.setValueAtTime(Math.max(0, gain.gain.value), now);
+        }
         gain.gain.linearRampToValueAtTime(0, now + 0.005);
       } catch (_err) {
         // Ignore ramp errors
@@ -386,7 +346,11 @@
     var riseTimeMs = typeof opts.riseTimeMs === 'number' ? opts.riseTimeMs : 5;
     var volume = Math.max(0, Math.min(1, typeof opts.volume === 'number' ? opts.volume : 0.7));
 
-    var schedule = buildMorseSchedule(pattern, wpm, riseTimeMs);
+    var schedule = buildSequenceSchedule(key, {
+      wpm: wpm,
+      effectiveWpm: wpm,
+      riseTimeMs: riseTimeMs
+    });
     return this.scheduleElements(schedule, frequency, volume, 0.015, onEnded);
   };
 
@@ -402,8 +366,6 @@
 
   const api = {
     computeFarnsworthTiming: computeFarnsworthTiming,
-    computeFarnsworthDelayMs: computeFarnsworthDelayMs,
-    buildMorseSchedule: buildMorseSchedule,
     buildSequenceSchedule: buildSequenceSchedule,
     MorseAudioSynth: MorseAudioSynth
   };

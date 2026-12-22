@@ -268,12 +268,6 @@ body {
   outline: none;
 }
 
-.step-btn-sm {
-  width: 28px;
-  height: 26px;
-  font-size: 0.9rem;
-}
-
 .speed-slider {
   width: 100%;
   margin: 0;
@@ -421,7 +415,7 @@ body {
   gap: 8px;
 }
 
-.timer-readout {
+.progress-readout {
   font-family: var(--font-mono);
   font-size: 0.84rem;
   font-weight: 700;
@@ -609,10 +603,6 @@ body {
   line-height: 1.45;
   resize: vertical;
   outline: none;
-}
-
-.copy-textarea-sm {
-  font-size: 16px;
 }
 
 .copy-textarea:focus {

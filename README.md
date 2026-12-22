@@ -47,6 +47,6 @@ node --test tests/morse-engine.test.js
 
 ## Deploying to GitHub Pages
 
-1. Push this repository to GitHub as a public repo named `cwmobile`.
+1. Push this repository to GitHub as a public repo named `mobile-morse`.
 2. Go to **Settings → Pages**.
 3. Under **Build and deployment**, select **Deploy from a branch**, choose **`main`** and **`/ (root)`**, and click **Save**.

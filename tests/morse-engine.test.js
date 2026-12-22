@@ -31,9 +31,16 @@ test('ALL_CHARS contains 47 unique valid ITU Morse characters including all 7 pr
   }
 });
 
-test('parseCharacterSet deduplicates, uppercases, filters invalid chars, and expands prosign tokens', () => {
+test('parseCharacterSet deduplicates, uppercases, filters invalid chars, and expands prosign tokens for strings and arrays', () => {
   assert.deepEqual(data.parseCharacterSet('k m r k! @ z ? ='), ['K', 'M', 'R', 'Z', '?', '=']);
   assert.deepEqual(data.parseCharacterSet('<ar> <SK> <bt> <kn> <as> <bk> <ka> + %'), ['+', '%', '=', '(', '&', '*', '<']);
+  assert.deepEqual(data.parseCharacterSet(['<AR>', 'k', '<bt>', 'K', 'bad']), ['+', 'K', '=']);
+});
+
+test('formatTokenDisplay leaves normal text unchanged and expands prosign labels when present', () => {
+  assert.equal(data.formatTokenDisplay('W1AW'), 'W1AW');
+  assert.equal(data.formatTokenDisplay('K=M'), 'K <BT> M');
+  assert.equal(data.formatTokenDisplay('+'), '<AR>');
 });
 
 test('computeIcrTargetMs computes PARIS character slot from unified effectiveWpm', () => {
@@ -44,23 +51,19 @@ test('computeIcrTargetMs computes PARIS character slot from unified effectiveWpm
 });
 
 test('computeFarnsworthTiming and buildSequenceSchedule follow ARRL PARIS Farnsworth timing', () => {
-  const t20 = audio.computeFarnsworthTiming(20, 20, 0);
+  const t20 = audio.computeFarnsworthTiming(20, 20);
   assert.equal(t20.interCharMs, 180);
   assert.equal(t20.wordGapMs, 420);
 
-  const t20_15 = audio.computeFarnsworthTiming(20, 15, 0);
+  const t20_15 = audio.computeFarnsworthTiming(20, 15);
   assert.equal(t20_15.interCharMs, 338);
-  assert.equal(audio.computeFarnsworthDelayMs(20, 15), 338);
-
-  const tEws = audio.computeFarnsworthTiming(20, 15, 2);
-  assert.ok(Math.abs(tEws.wordGapSec - t20_15.interWordSec * 3) < 1e-9);
 
   // Clamps effectiveWpm <= charWpm
-  assert.equal(audio.computeFarnsworthDelayMs(15, 25), 240);
+  assert.equal(audio.computeFarnsworthTiming(15, 25).interCharMs, 240);
 
   // Sequence schedule adds word gap cleanly between groups
-  const oneWord = audio.buildSequenceSchedule('KM', { wpm: 20, effectiveWpm: 20, extraWordSpaces: 0 });
-  const twoWords = audio.buildSequenceSchedule('KM KM', { wpm: 20, effectiveWpm: 20, extraWordSpaces: 0 });
+  const oneWord = audio.buildSequenceSchedule('KM', { wpm: 20, effectiveWpm: 20 });
+  const twoWords = audio.buildSequenceSchedule('KM KM', { wpm: 20, effectiveWpm: 20 });
   assert.ok(twoWords.totalDuration > oneWord.totalDuration * 2);
   assert.ok(Math.abs((twoWords.totalDuration - oneWord.totalDuration * 2) - 0.42) < 1e-9);
 });
@@ -99,34 +102,20 @@ test('generateUsCallsign produces only FCC-valid US callsign formats', () => {
   }
 });
 
-test('generateCodeGroups and gradeCopy handle multi-char and 1-char continuous copy', () => {
-  const rng = makeRng(42);
-  const cg = words.generateCodeGroups({
-    chars: ['K', 'M', 'U', 'R'],
-    groupLength: 2,
-    durationSec: 10,
-    charWpm: 25,
-    effectiveWpm: 15,
-    extraWordSpaces: 0,
-    rng
-  });
-  assert.ok(cg.groups.length >= 2);
-  assert.ok(cg.groups.every((g) => g.length === 2));
+test('gradeSingleItem diffs exact matches, mismatches, and blank skips', () => {
+  const exact = words.gradeSingleItem('W1AW', 'w1aw');
+  assert.equal(exact.exactMatch, true);
+  assert.equal(exact.errorChars, 0);
 
-  const perfect = words.gradeCopy(cg.groups, cg.text);
-  assert.equal(perfect.accuracyPct, 100);
-  assert.equal(perfect.errorChars, 0);
-  assert.equal(perfect.passed90, true);
+  const miss = words.gradeSingleItem('KM', 'KX');
+  assert.equal(miss.exactMatch, false);
+  assert.equal(miss.errorChars, 1);
+  assert.equal(miss.charResults[0].ok, true);
+  assert.equal(miss.charResults[1].ok, false);
 
-  const partial = words.gradeCopy(['KM', 'UR'], 'KX UR');
-  assert.equal(partial.errorChars, 1);
-  assert.equal(partial.accuracyPct, 75);
-  assert.equal(partial.passed90, false);
-
-  // 1-char groups copied without spaces
-  const singles = words.gradeCopy(['K', 'M', 'U'], 'KMU');
-  assert.equal(singles.accuracyPct, 100);
-  assert.equal(singles.passed90, true);
+  const blank = words.gradeSingleItem('KM', '');
+  assert.equal(blank.exactMatch, false);
+  assert.equal(blank.errorChars, 2);
 });
 
 test('generateSingleCodeGroup creates exact-length group and avoids immediate repeat', () => {
@@ -185,6 +174,23 @@ test('5-point accuracy scale, skip penalty, and rolling average RT window', () =
   assert.equal(state.charStats.M.avgRtMs, 400);
 });
 
+test('markReplayed scores accuracy but excludes replayed answer from ICR and rolling RT', () => {
+  const state = engine.createDefaultState('KM');
+  state.currentChar = 'K';
+  engine.markReplayed(state);
+  const res = engine.submitAnswer(state, 'K', { rtMs: 200, icrTargetMs: 800 });
+  assert.equal(res.correct, true);
+  assert.equal(res.afterReplay, true);
+  assert.equal(res.isIcr, false);
+  assert.equal(state.charStats.K.accScore, 4);
+  assert.equal(state.charStats.K.attempts, 1);
+  assert.equal(state.charStats.K.correct, 1);
+  assert.equal(state.charStats.K.recentRts.length, 0);
+  assert.equal(state.charStats.K.avgRtMs, null);
+  assert.equal(state.session.icrHits, 0);
+  assert.equal(state.session.rtCount, 0);
+});
+
 test('selectNextChar prioritizes lower accuracy over slow, and slow over fast', () => {
   const state = engine.createDefaultState('ABCDE');
   state.charStats.A.accScore = 1;
@@ -206,22 +212,25 @@ test('selectNextChar prioritizes lower accuracy over slow, and slow over fast', 
   assert.ok(counts.B > counts.C * 2.5, `Expected slow (${counts.B}) >> fast (${counts.C})`);
 });
 
-test('getCharacterRankings builds separate non-overlapping Accuracy and Timing rankings', () => {
+test('getCharacterRankings builds separate non-overlapping Accuracy and Timing rankings and includes practiced non-active chars', () => {
   const state = engine.createDefaultState('ABCDEF');
   Object.assign(state.charStats.A, { attempts: 4, correct: 4, accScore: 5, recentRts: [1100], avgRtMs: 1100, bestRtMs: 1100 });
   Object.assign(state.charStats.B, { attempts: 4, correct: 1, misses: 3, accScore: 1, recentRts: [280], avgRtMs: 280, bestRtMs: 280 });
   Object.assign(state.charStats.C, { attempts: 4, correct: 3, misses: 1, accScore: 4, recentRts: [400], avgRtMs: 400, bestRtMs: 400 });
   Object.assign(state.charStats.D, { attempts: 4, correct: 2, misses: 2, accScore: 2, recentRts: [900], avgRtMs: 900, bestRtMs: 900 });
+  // Digit practiced outside activeChars (e.g. Callsigns / POTA)
+  Object.assign(state.charStats['7'], { attempts: 2, correct: 0, misses: 2, accScore: 0 });
 
   const r = engine.getCharacterRankings(state, 5, 800);
   assert.equal(r.untestedCount, 2);
-  assert.deepEqual(r.accuracy.best.map((x) => x.char), ['A', 'C']);
-  assert.deepEqual(r.accuracy.worst.map((x) => x.char), ['B', 'D']);
+  assert.ok(r.all.some((x) => x.char === '7' && x.inActiveSet === false));
+  assert.deepEqual(r.accuracy.best.map((x) => x.char), ['A', 'C', 'D']);
+  assert.deepEqual(r.accuracy.worst.map((x) => x.char), ['7', 'B']);
   assert.deepEqual(r.timing.best.map((x) => x.char), ['B', 'C']);
   assert.deepEqual(r.timing.worst.map((x) => x.char), ['A', 'D']);
 });
 
-test('validateImportPayload migrates legacy speed keys into effectiveWpm and sanitizes new mode settings', () => {
+test('validateImportPayload migrates legacy speed keys into effectiveWpm and ignores removed legacy fields', () => {
   assert.equal(storage.validateImportPayload('{bad json').ok, false);
 
   const valid = storage.validateImportPayload(JSON.stringify({
@@ -231,6 +240,8 @@ test('validateImportPayload migrates legacy speed keys into effectiveWpm and san
       wpm: 30,
       effectiveWpm: 99,
       extraWordSpaces: 9,
+      startDelaySec: 3,
+      groupDurationSec: 120,
       practiceMode: 'words',
       wordSets: ['states', 'bogus', 'pota'],
       wordMaxLength: 3,
@@ -245,12 +256,17 @@ test('validateImportPayload migrates legacy speed keys into effectiveWpm and san
   assert.equal(valid.ok, true);
   assert.equal(valid.settings.wpm, 30);
   assert.equal(valid.settings.effectiveWpm, 30);
-  assert.equal(valid.settings.extraWordSpaces, 5);
+  assert.equal('extraWordSpaces' in valid.settings, false);
+  assert.equal('startDelaySec' in valid.settings, false);
+  assert.equal('groupDurationSec' in valid.settings, false);
   assert.equal(valid.settings.practiceMode, 'words');
   assert.deepEqual(valid.settings.wordSets, ['states', 'pota']);
   assert.equal(valid.settings.wordMaxLength, 3);
   assert.equal(valid.settings.callsignFormat, 'short');
-  assert.equal(valid.progress.recentGroupRuns.length, 1);
+  assert.equal('recentGroupRuns' in valid.progress, false);
+
+  const exported = storage.serializeExport(valid.settings, valid.progress);
+  assert.equal(exported.app, 'morse-mobile');
 
   const migratedFarn = storage.validateImportPayload(JSON.stringify({
     settings: { wpm: 20, farnsworthWpm: 12 },
@@ -265,9 +281,10 @@ test('validateImportPayload migrates legacy speed keys into effectiveWpm and san
   assert.equal(migratedMs.settings.effectiveWpm, 20);
 });
 
-test('playErrorBuzz runs safely in headless env and errorBuzzOnMiss defaults true', () => {
+test('playErrorBuzz and playCharacter run safely in headless env and errorBuzzOnMiss defaults true', () => {
   const synth = new audio.MorseAudioSynth();
   assert.equal(synth.playErrorBuzz({ volume: 0.7 }).totalDurationMs, 140);
+  assert.ok(synth.playCharacter('K', { wpm: 20 }).totalDurationMs > 0);
   assert.equal(storage.sanitizeSettings({}).errorBuzzOnMiss, true);
   assert.equal(storage.sanitizeSettings({ errorBuzzOnMiss: false }).errorBuzzOnMiss, false);
 });

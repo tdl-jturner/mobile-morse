@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#0d1117">
-  <meta name="description" content="Adaptive Morse code trainer supporting Morse Machine, Code Groups, configurable Word sets (States, POTA, QSO), and US Callsigns with a unified Effective Speed model.">
+  <meta name="description" content="Adaptive Morse code trainer supporting Single Character, Code Groups, configurable Word sets (States, POTA, QSO), and US Callsigns with a unified Effective Speed model.">
   <title>Morse Mobile</title>
   <link rel="manifest" href="manifest.json">
   <link rel="stylesheet" href="css/styles.css">
@@ -50,7 +50,7 @@
             </div>
             <div class="speed-stepper-row">
               <button id="btn-eff-down" class="step-btn" type="button" aria-label="Decrease effective speed">−</button>
-              <span id="eff-wpm-readout" class="speed-readout is-accent">15 <small>WPM</small></span>
+              <span id="eff-wpm-readout" class="speed-readout is-accent"><span id="eff-wpm-val">15</span> <small>WPM</small></span>
               <button id="btn-eff-up" class="step-btn" type="button" aria-label="Increase effective speed">+</button>
             </div>
             <input id="eff-wpm-slider" class="speed-slider" type="range" min="5" max="25" step="1" value="15" aria-label="Effective speed in WPM">
@@ -63,7 +63,7 @@
             </div>
             <div class="speed-stepper-row">
               <button id="btn-char-down" class="step-btn" type="button" aria-label="Decrease character speed">−</button>
-              <span id="char-wpm-readout" class="speed-readout">25 <small>WPM</small></span>
+              <span id="char-wpm-readout" class="speed-readout"><span id="char-wpm-val">25</span> <small>WPM</small></span>
               <button id="btn-char-up" class="step-btn" type="button" aria-label="Increase character speed">+</button>
             </div>
             <input id="char-wpm-slider" class="speed-slider" type="range" min="10" max="45" step="1" value="25" aria-label="Character speed in WPM">
@@ -78,7 +78,7 @@
           <button id="mode-callsigns" class="mode-tab" type="button" data-mode="callsigns">Callsigns</button>
         </nav>
 
-        <!-- MODE 1: Morse Machine -->
+        <!-- MODE 1: Single Character -->
         <div id="panel-machine" class="mode-panel">
           <section class="metrics-strip" aria-label="Live ICR metrics">
             <div class="metric-card">
@@ -184,7 +184,7 @@
               <span id="cg-lamp" class="signal-lamp" aria-hidden="true"></span>
               <span id="cg-status" class="status-text">Ready</span>
             </div>
-            <span id="cg-progress" class="timer-readout">Group 0 / 25 · —</span>
+            <span id="cg-progress" class="progress-readout">Group 0 / 25 · —</span>
           </div>
 
           <div id="cg-feedback" class="feedback-display feedback-idle">
@@ -247,7 +247,7 @@
           <div id="custom-words-wrap" class="custom-words-wrap" hidden>
             <textarea
               id="custom-words-input"
-              class="copy-textarea copy-textarea-sm"
+              class="copy-textarea"
               rows="2"
               autocomplete="off"
               autocapitalize="characters"
@@ -266,7 +266,7 @@
               <span id="word-lamp" class="signal-lamp" aria-hidden="true"></span>
               <span id="word-status" class="status-text">Ready</span>
             </div>
-            <span id="word-progress" class="timer-readout">Word 0 / 25 · —</span>
+            <span id="word-progress" class="progress-readout">Word 0 / 25 · —</span>
           </div>
 
           <div id="word-feedback" class="feedback-display feedback-idle">
@@ -319,7 +319,7 @@
               <span id="call-lamp" class="signal-lamp" aria-hidden="true"></span>
               <span id="call-status" class="status-text">Ready</span>
             </div>
-            <span id="call-progress" class="timer-readout">Call 0 / 25 · —</span>
+            <span id="call-progress" class="progress-readout">Call 0 / 25 · —</span>
           </div>
 
           <div id="call-feedback" class="feedback-display feedback-idle">

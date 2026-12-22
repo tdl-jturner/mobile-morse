@@ -88,19 +88,21 @@
     all: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,?/=+%(&*<'
   };
 
+  function expandProsignTokens(str) {
+    return String(str == null ? '' : str).replace(/<([A-Za-z]{2})>/g, function (match, name) {
+      var upper = name.toUpperCase();
+      return Object.prototype.hasOwnProperty.call(PROSIGN_NAME_TO_CHAR, upper)
+        ? PROSIGN_NAME_TO_CHAR[upper]
+        : match;
+    });
+  }
+
   function parseCharacterSet(raw) {
     var chars;
     if (Array.isArray(raw)) {
-      chars = raw;
+      chars = raw.map(expandProsignTokens);
     } else {
-      var str = String(raw == null ? '' : raw);
-      str = str.replace(/<([A-Za-z]{2})>/g, function (match, name) {
-        var upper = name.toUpperCase();
-        return Object.prototype.hasOwnProperty.call(PROSIGN_NAME_TO_CHAR, upper)
-          ? PROSIGN_NAME_TO_CHAR[upper]
-          : match;
-      });
-      chars = str.split('');
+      chars = expandProsignTokens(raw).split('');
     }
     const seen = new Set();
     const result = [];
@@ -123,6 +125,24 @@
   function getCharDisplayLabel(ch) {
     const info = getProsignInfo(ch);
     return info ? (info.name + ' (' + ch + ')') : String(ch == null ? '' : ch);
+  }
+
+  function formatTokenDisplay(text) {
+    var str = String(text == null ? '' : text);
+    var hasProsign = false;
+    for (var i = 0; i < str.length; i += 1) {
+      if (getProsignInfo(str[i])) {
+        hasProsign = true;
+        break;
+      }
+    }
+    if (!hasProsign) return str;
+    var parts = [];
+    for (var j = 0; j < str.length; j += 1) {
+      var info = getProsignInfo(str[j]);
+      parts.push(info ? ('<' + info.name + '>') : str[j]);
+    }
+    return parts.join(' ');
   }
 
   function normalizeAnswerChar(raw) {
@@ -153,6 +173,7 @@
     parseCharacterSet: parseCharacterSet,
     getProsignInfo: getProsignInfo,
     getCharDisplayLabel: getCharDisplayLabel,
+    formatTokenDisplay: formatTokenDisplay,
     normalizeAnswerChar: normalizeAnswerChar,
     formatMorseVisual: formatMorseVisual
   };

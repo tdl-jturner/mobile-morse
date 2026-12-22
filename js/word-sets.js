@@ -5,10 +5,6 @@
     ? require('./morse-data.js')
     : (global.CWMachine && global.CWMachine.data);
 
-  var audio = (typeof module !== 'undefined' && module.exports && typeof require === 'function')
-    ? require('./audio-synth.js')
-    : (global.CWMachine && global.CWMachine.audio);
-
   const WORD_SETS = {
     states: [
       'AL', 'AK', 'AZ', 'AR', 'CA', 'CO', 'CT', 'DE', 'FL', 'GA',
@@ -19,7 +15,7 @@
     ],
     pota: [
       'CQ', 'POTA', 'US', 'RST', '599', '579', '559', 'TU', '73', 'GL',
-      'GA', 'GE', 'GM', 'ES', 'TNX', 'FB', 'BK', 'DE', 'QTH', 'QSL',
+      'GA', 'GE', 'GM', 'ES', 'TNX', 'FB', 'DE', 'QTH', 'QSL',
       'QRZ', 'QSY', 'QRM', 'QRN', 'QSB', 'QRP', 'AGN', 'NR', 'PARK', '2FER',
       '3FER', 'SOTA', 'RIG', 'ANT', 'EFHW', 'VERT', 'DIPOLE', 'BATT', 'WX', 'UR',
       'MY', 'NAME', 'OP', 'HW', 'CPI', 'CFM', 'PSE', 'SRI', 'WATT', 'SOLID',
@@ -207,117 +203,6 @@
     return g;
   }
 
-  function generateCodeGroups(options) {
-    var opts = options || {};
-    var rand = typeof opts.rng === 'function' ? opts.rng : Math.random;
-    var chars = Array.isArray(opts.chars) && opts.chars.length > 0
-      ? opts.chars
-      : data.parseCharacterSet(data.CHAR_PRESETS.letters);
-    var groupLength = Math.max(1, Math.min(5, Math.round(Number(opts.groupLength) || 2)));
-    var durationSec = Math.max(5, Math.min(300, Number(opts.durationSec) || 60));
-    var targetMs = durationSec * 1000;
-    var charWpm = Number(opts.charWpm) || 25;
-    var effectiveWpm = Number(opts.effectiveWpm) || 15;
-    var extraWordSpaces = Number(opts.extraWordSpaces) || 0;
-
-    var groups = [];
-    var totalMs = 0;
-
-    // Cap loop defensively for tiny speeds or huge durations
-    for (var i = 0; i < 400; i += 1) {
-      var g = '';
-      for (var j = 0; j < groupLength; j += 1) {
-        g += pickOne(chars, rand);
-      }
-      if (chars.length >= 2 && groups.length > 0 && g === groups[groups.length - 1]) {
-        g = g.slice(0, -1) + chars[(chars.indexOf(g[g.length - 1]) + 1) % chars.length];
-      }
-
-      var candidate = groups.concat(g);
-      var sched = audio.buildSequenceSchedule(candidate.join(' '), {
-        wpm: charWpm,
-        effectiveWpm: effectiveWpm,
-        extraWordSpaces: extraWordSpaces
-      });
-
-      if (groups.length > 0 && sched.totalDurationMs > targetMs) {
-        break;
-      }
-      groups = candidate;
-      totalMs = sched.totalDurationMs;
-      if (totalMs >= targetMs) {
-        break;
-      }
-    }
-
-    return {
-      groups: groups,
-      text: groups.join(' '),
-      totalDurationMs: totalMs
-    };
-  }
-
-  function gradeCopy(sentGroups, typedText) {
-    var sent = Array.isArray(sentGroups) ? sentGroups.map(function (g) { return String(g).toUpperCase(); }) : [];
-    var cleaned = String(typedText == null ? '' : typedText).toUpperCase().trim();
-    var typedTokens = cleaned ? cleaned.split(/\s+/) : [];
-
-    // Allow continuous typing without spaces when copying 1-char groups
-    var allSingle = sent.length > 1 && sent.every(function (g) { return g.length === 1; });
-    if (allSingle && typedTokens.length === 1 && typedTokens[0].length > 1) {
-      typedTokens = typedTokens[0].split('');
-    }
-
-    var totalChars = 0;
-    var errorChars = 0;
-    var groupDiffs = [];
-    var charResults = [];
-
-    for (var i = 0; i < sent.length; i += 1) {
-      var s = sent[i];
-      var t = typedTokens[i] || '';
-      var maxLen = Math.max(s.length, t.length);
-      var chars = [];
-      var groupOk = true;
-      totalChars += s.length;
-
-      for (var j = 0; j < maxLen; j += 1) {
-        var sc = j < s.length ? s[j] : null;
-        var tc = j < t.length ? t[j] : null;
-        var ok = sc !== null && sc === tc;
-        if (!ok) {
-          errorChars += 1;
-          groupOk = false;
-        }
-        chars.push({ expected: sc, typed: tc, ok: ok });
-        if (sc !== null) {
-          charResults.push({ char: sc, ok: ok });
-        }
-      }
-
-      groupDiffs.push({
-        sent: s,
-        typed: t,
-        ok: groupOk,
-        chars: chars
-      });
-    }
-
-    var accuracyPct = totalChars > 0
-      ? Math.max(0, Math.round(((totalChars - errorChars) / totalChars) * 100))
-      : 0;
-
-    return {
-      totalChars: totalChars,
-      errorChars: errorChars,
-      correctChars: Math.max(0, totalChars - errorChars),
-      accuracyPct: accuracyPct,
-      passed90: accuracyPct >= 90,
-      groups: groupDiffs,
-      charResults: charResults
-    };
-  }
-
   function gradeSingleItem(expected, typed) {
     var exp = String(expected == null ? '' : expected).toUpperCase().trim();
     var act = String(typed == null ? '' : typed).toUpperCase().trim();
@@ -355,8 +240,6 @@
     pickNextWord: pickNextWord,
     generateUsCallsign: generateUsCallsign,
     generateSingleCodeGroup: generateSingleCodeGroup,
-    generateCodeGroups: generateCodeGroups,
-    gradeCopy: gradeCopy,
     gradeSingleItem: gradeSingleItem
   };
 
