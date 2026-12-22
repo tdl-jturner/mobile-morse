@@ -11,11 +11,11 @@
   const ACC_RIGHT_DELTA = 1;
   const ACC_WRONG_DELTA = -2;
   const RT_WINDOW_SIZE = 10;
-  const DEFAULT_ICR_TARGET_MS = 600;
-  const DEFAULT_ICR_TARGET_WPM = 20;
+  const DEFAULT_EFFECTIVE_WPM = 15;
+  const DEFAULT_ICR_TARGET_MS = 800;
 
-  function computeIcrTargetMs(icrTargetWpm) {
-    var safeWpm = Math.max(5, Math.min(60, Number(icrTargetWpm) || DEFAULT_ICR_TARGET_WPM));
+  function computeIcrTargetMs(effectiveWpm) {
+    var safeWpm = Math.max(5, Math.min(60, Number(effectiveWpm) || DEFAULT_EFFECTIVE_WPM));
     return Math.round(12000 / safeWpm);
   }
 
@@ -84,6 +84,7 @@
       charStats: charStats,
       session: createSessionStats(),
       lifetime: createLifetimeStats(),
+      recentGroupRuns: [],
       currentChar: null,
       missedCurrent: false,
       recentHistory: []
@@ -117,6 +118,27 @@
     state.missedCurrent = false;
     state.recentHistory = [];
     return { ok: true, activeChars: parsed.slice() };
+  }
+
+  function recordGradedChar(state, rawChar, isCorrect) {
+    var ch = data.normalizeAnswerChar(rawChar);
+    if (!ch || !Object.prototype.hasOwnProperty.call(data.MORSE_CODE, ch)) {
+      return false;
+    }
+    ensureCharEntry(state, ch);
+    var stat = state.charStats[ch];
+    stat.attempts += 1;
+    state.lifetime.attempts += 1;
+    if (isCorrect) {
+      stat.correct += 1;
+      state.lifetime.correct += 1;
+      stat.accScore = Math.min(MAX_ACC_SCORE, stat.accScore + ACC_RIGHT_DELTA);
+    } else {
+      stat.misses += 1;
+      state.lifetime.misses += 1;
+      stat.accScore = Math.max(MIN_ACC_SCORE, stat.accScore + ACC_WRONG_DELTA);
+    }
+    return true;
   }
 
   function computeSelectionWeight(stat, icrTargetMs) {
@@ -286,7 +308,6 @@
         };
       }
 
-      // Recovery hit after an earlier miss on this prompt: advance without +1 or clean RT
       state.currentChar = null;
       state.missedCurrent = false;
       return {
@@ -304,7 +325,6 @@
       };
     }
 
-    // Incorrect answer: deduct -2 once per prompt
     if (!state.missedCurrent) {
       applyMissPenalty(state, target);
       state.missedCurrent = true;
@@ -364,7 +384,6 @@
       });
     }
 
-    // Accuracy ranking (practiced characters only)
     var practiced = all.filter(function (item) { return item.attempts > 0; });
     practiced.sort(function (a, b) {
       if (b.accScore !== a.accScore) return b.accScore - a.accScore;
@@ -382,7 +401,6 @@
     var accBest = practiced.slice(0, accBestCount);
     var accWorst = accWorstCount > 0 ? practiced.slice(practiced.length - accWorstCount).reverse() : [];
 
-    // Timing ranking (characters with at least 1 clean rolling RT only)
     var timed = all.filter(function (item) { return item.avgRtMs !== null; });
     timed.sort(function (a, b) {
       if (a.avgRtMs !== b.avgRtMs) return a.avgRtMs - b.avgRtMs;
@@ -422,6 +440,7 @@
     state.activeChars = active;
     state.session = createSessionStats();
     state.lifetime = createLifetimeStats();
+    state.recentGroupRuns = [];
     state.currentChar = null;
     state.missedCurrent = false;
     state.recentHistory = [];
@@ -435,8 +454,8 @@
     ACC_RIGHT_DELTA: ACC_RIGHT_DELTA,
     ACC_WRONG_DELTA: ACC_WRONG_DELTA,
     RT_WINDOW_SIZE: RT_WINDOW_SIZE,
+    DEFAULT_EFFECTIVE_WPM: DEFAULT_EFFECTIVE_WPM,
     DEFAULT_ICR_TARGET_MS: DEFAULT_ICR_TARGET_MS,
-    DEFAULT_ICR_TARGET_WPM: DEFAULT_ICR_TARGET_WPM,
     computeIcrTargetMs: computeIcrTargetMs,
     computeRollingAvg: computeRollingAvg,
     computeSelectionWeight: computeSelectionWeight,
@@ -445,6 +464,7 @@
     createLifetimeStats: createLifetimeStats,
     createDefaultState: createDefaultState,
     setActiveChars: setActiveChars,
+    recordGradedChar: recordGradedChar,
     selectNextChar: selectNextChar,
     submitAnswer: submitAnswer,
     skipCurrent: skipCurrent,

@@ -5,13 +5,28 @@
     ? require('./morse-data.js')
     : (global.CWMachine && global.CWMachine.data);
 
-  function computeFarnsworthDelayMs(charWpm, farnsworthWpm) {
-    var c = Math.max(5, Math.min(60, Number(charWpm) || 20));
-    var s = Math.max(5, Math.min(c, Number(farnsworthWpm) || c));
-    // ARRL PARIS Farnsworth timing: ta = (60*c - 37.2*s) / (c*s), tc = (3/19)*ta
+  function computeFarnsworthTiming(charWpm, effectiveWpm, extraWordSpaces) {
+    var c = Math.max(5, Math.min(60, Number(charWpm) || 25));
+    var s = Math.max(5, Math.min(c, Number(effectiveWpm) || c));
+    var ews = Math.max(0, Math.min(10, Number(extraWordSpaces) || 0));
+    var dit = 1.2 / c;
+    // ARRL PARIS Farnsworth timing: ta = (60*c - 37.2*s) / (c*s), tc = (3/19)*ta, tw = (7/19)*ta
     var ta = (60 * c - 37.2 * s) / (c * s);
     var tc = (3 / 19) * ta;
-    return Math.round(tc * 1000);
+    var tw = (7 / 19) * ta;
+    var wordGap = tw * (1 + ews);
+    return {
+      dit: dit,
+      interCharSec: tc,
+      interWordSec: tw,
+      wordGapSec: wordGap,
+      interCharMs: Math.round(tc * 1000),
+      wordGapMs: Math.round(wordGap * 1000)
+    };
+  }
+
+  function computeFarnsworthDelayMs(charWpm, effectiveWpm) {
+    return computeFarnsworthTiming(charWpm, effectiveWpm, 0).interCharMs;
   }
 
   function buildMorseSchedule(pattern, wpm, riseTimeMs) {
@@ -46,6 +61,64 @@
       totalDurationMs: Math.round(cursor * 1000),
       dit: dit,
       rise: rise,
+      elements: elements
+    };
+  }
+
+  function buildSequenceSchedule(text, options) {
+    var opts = options || {};
+    var charWpm = typeof opts.wpm === 'number' ? opts.wpm : 25;
+    var effectiveWpm = typeof opts.effectiveWpm === 'number' ? opts.effectiveWpm : charWpm;
+    var extraWordSpaces = typeof opts.extraWordSpaces === 'number' ? opts.extraWordSpaces : 0;
+    var riseTimeMs = typeof opts.riseTimeMs === 'number' ? opts.riseTimeMs : 5;
+
+    var timing = computeFarnsworthTiming(charWpm, effectiveWpm, extraWordSpaces);
+    var dit = timing.dit;
+    var dah = 3 * dit;
+    var intraGap = dit;
+    var rise = Math.min(Math.max(0, riseTimeMs) / 1000, dit * 0.4);
+
+    var normalized = String(text == null ? '' : text).toUpperCase().trim().replace(/\s+/g, ' ');
+    var words = normalized ? normalized.split(' ') : [];
+    var elements = [];
+    var cursor = 0;
+
+    for (var w = 0; w < words.length; w += 1) {
+      var word = words[w];
+      var emittedInWord = false;
+      for (var c = 0; c < word.length; c += 1) {
+        var ch = word[c];
+        var pattern = data && data.MORSE_CODE ? data.MORSE_CODE[ch] : null;
+        if (!pattern) continue;
+        if (emittedInWord) {
+          cursor += timing.interCharSec;
+        }
+        for (var s = 0; s < pattern.length; s += 1) {
+          var sym = pattern[s];
+          var dur = sym === '.' ? dit : dah;
+          elements.push({
+            start: cursor,
+            end: cursor + dur,
+            symbol: sym
+          });
+          cursor += dur;
+          if (s < pattern.length - 1) {
+            cursor += intraGap;
+          }
+        }
+        emittedInWord = true;
+      }
+      if (emittedInWord && w < words.length - 1) {
+        cursor += timing.wordGapSec;
+      }
+    }
+
+    return {
+      totalDuration: cursor,
+      totalDurationMs: Math.round(cursor * 1000),
+      dit: dit,
+      rise: rise,
+      timing: timing,
       elements: elements
     };
   }
@@ -133,98 +206,27 @@
     }
   };
 
-  MorseAudioSynth.prototype.playErrorBuzz = function (options) {
-    var opts = options || {};
-    var volume = Math.max(0, Math.min(1, typeof opts.volume === 'number' ? opts.volume : 0.7));
-    var leadIn = 0.006;
-    var dur = 0.13;
-    var totalMs = 140;
-
-    this.stop();
-
-    var ctx = this.ensureContext();
-    if (!ctx) {
-      return { totalDurationMs: totalMs };
-    }
-
-    if (ctx.state === 'suspended' && typeof ctx.resume === 'function') {
-      try {
-        ctx.resume();
-      } catch (_err) {
-        // Ignore resume failure
-      }
-    }
-
-    var tStart = ctx.currentTime + leadIn;
-    var tEnd = tStart + dur;
-    var osc1 = ctx.createOscillator();
-    var osc2 = ctx.createOscillator();
-    var gain = ctx.createGain();
-
-    // Crisp flat-pitch triangle tritone dyad (C4 + F#4)
-    osc1.type = 'triangle';
-    osc1.frequency.setValueAtTime(262, tStart);
-    osc2.type = 'triangle';
-    osc2.frequency.setValueAtTime(370, tStart);
-
-    var peak = volume * 0.28;
-    gain.gain.setValueAtTime(0, ctx.currentTime);
-    gain.gain.setValueAtTime(0, tStart);
-    gain.gain.linearRampToValueAtTime(peak, tStart + 0.004);
-    gain.gain.setValueAtTime(peak, tStart + 0.114);
-    gain.gain.linearRampToValueAtTime(0, tEnd);
-
-    osc1.connect(gain);
-    osc2.connect(gain);
-    gain.connect(ctx.destination);
-
-    this.activeOscs = [osc1, osc2];
-    this.activeGain = gain;
-
-    osc1.start(tStart);
-    osc2.start(tStart);
-    osc1.stop(tStart + 0.145);
-    osc2.stop(tStart + 0.145);
-
-    var self = this;
-    this.endTimer = setTimeout(function () {
-      self.endTimer = null;
-      if (self.activeOscs[0] === osc1) {
-        self.activeOscs = [];
-        self.activeGain = null;
-      }
-    }, totalMs);
-
-    return { totalDurationMs: totalMs };
-  };
-
-  MorseAudioSynth.prototype.playCharacter = function (char, options, onEnded) {
-    var key = String(char == null ? '' : char).toUpperCase();
-    var pattern = data && data.MORSE_CODE ? data.MORSE_CODE[key] : null;
-    if (!pattern) {
-      if (typeof onEnded === 'function') onEnded();
-      return { totalDurationMs: 0 };
-    }
-
-    var opts = options || {};
-    var wpm = typeof opts.wpm === 'number' ? opts.wpm : 20;
-    var frequency = typeof opts.frequency === 'number' ? opts.frequency : 600;
-    var riseTimeMs = typeof opts.riseTimeMs === 'number' ? opts.riseTimeMs : 5;
-    var volume = Math.max(0, Math.min(1, typeof opts.volume === 'number' ? opts.volume : 0.7));
-
-    var schedule = buildMorseSchedule(pattern, wpm, riseTimeMs);
-    var leadIn = 0.015;
+  MorseAudioSynth.prototype.scheduleElements = function (schedule, frequency, volume, leadInSec, onEnded) {
+    var leadIn = Math.max(0.015, Number(leadInSec) || 0.015);
+    var audioDurationMs = schedule.totalDurationMs;
+    var startDelayMs = Math.round(leadIn * 1000);
     var totalMs = Math.round((leadIn + schedule.totalDuration) * 1000);
 
     this.stop();
 
+    if (schedule.elements.length === 0) {
+      if (typeof onEnded === 'function') onEnded();
+      return { totalDurationMs: 0, audioDurationMs: 0, startDelayMs: 0 };
+    }
+
     var ctx = this.ensureContext();
     if (!ctx) {
+      var selfNoCtx = this;
       this.endTimer = setTimeout(function () {
-        this.endTimer = null;
+        selfNoCtx.endTimer = null;
         if (typeof onEnded === 'function') onEnded();
-      }.bind(this), totalMs);
-      return { totalDurationMs: totalMs };
+      }, totalMs);
+      return { totalDurationMs: totalMs, audioDurationMs: audioDurationMs, startDelayMs: startDelayMs };
     }
 
     if (ctx.state === 'suspended' && typeof ctx.resume === 'function') {
@@ -302,12 +304,107 @@
       }
     }, totalMs);
 
+    return { totalDurationMs: totalMs, audioDurationMs: audioDurationMs, startDelayMs: startDelayMs };
+  };
+
+  MorseAudioSynth.prototype.playErrorBuzz = function (options) {
+    var opts = options || {};
+    var volume = Math.max(0, Math.min(1, typeof opts.volume === 'number' ? opts.volume : 0.7));
+    var leadIn = 0.006;
+    var dur = 0.13;
+    var totalMs = 140;
+
+    this.stop();
+
+    var ctx = this.ensureContext();
+    if (!ctx) {
+      return { totalDurationMs: totalMs };
+    }
+
+    if (ctx.state === 'suspended' && typeof ctx.resume === 'function') {
+      try {
+        ctx.resume();
+      } catch (_err) {
+        // Ignore resume failure
+      }
+    }
+
+    var tStart = ctx.currentTime + leadIn;
+    var tEnd = tStart + dur;
+    var osc1 = ctx.createOscillator();
+    var osc2 = ctx.createOscillator();
+    var gain = ctx.createGain();
+
+    // Crisp flat-pitch triangle tritone dyad (C4 + F#4)
+    osc1.type = 'triangle';
+    osc1.frequency.setValueAtTime(262, tStart);
+    osc2.type = 'triangle';
+    osc2.frequency.setValueAtTime(370, tStart);
+
+    var peak = volume * 0.28;
+    gain.gain.setValueAtTime(0, ctx.currentTime);
+    gain.gain.setValueAtTime(0, tStart);
+    gain.gain.linearRampToValueAtTime(peak, tStart + 0.004);
+    gain.gain.setValueAtTime(peak, tStart + 0.114);
+    gain.gain.linearRampToValueAtTime(0, tEnd);
+
+    osc1.connect(gain);
+    osc2.connect(gain);
+    gain.connect(ctx.destination);
+
+    this.activeOscs = [osc1, osc2];
+    this.activeGain = gain;
+
+    osc1.start(tStart);
+    osc2.start(tStart);
+    osc1.stop(tStart + 0.145);
+    osc2.stop(tStart + 0.145);
+
+    var self = this;
+    this.endTimer = setTimeout(function () {
+      self.endTimer = null;
+      if (self.activeOscs[0] === osc1) {
+        self.activeOscs = [];
+        self.activeGain = null;
+      }
+    }, totalMs);
+
     return { totalDurationMs: totalMs };
   };
 
+  MorseAudioSynth.prototype.playCharacter = function (char, options, onEnded) {
+    var key = String(char == null ? '' : char).toUpperCase();
+    var pattern = data && data.MORSE_CODE ? data.MORSE_CODE[key] : null;
+    if (!pattern) {
+      if (typeof onEnded === 'function') onEnded();
+      return { totalDurationMs: 0 };
+    }
+
+    var opts = options || {};
+    var wpm = typeof opts.wpm === 'number' ? opts.wpm : 25;
+    var frequency = typeof opts.frequency === 'number' ? opts.frequency : 600;
+    var riseTimeMs = typeof opts.riseTimeMs === 'number' ? opts.riseTimeMs : 5;
+    var volume = Math.max(0, Math.min(1, typeof opts.volume === 'number' ? opts.volume : 0.7));
+
+    var schedule = buildMorseSchedule(pattern, wpm, riseTimeMs);
+    return this.scheduleElements(schedule, frequency, volume, 0.015, onEnded);
+  };
+
+  MorseAudioSynth.prototype.playSequence = function (text, options, onEnded) {
+    var opts = options || {};
+    var frequency = typeof opts.frequency === 'number' ? opts.frequency : 600;
+    var volume = Math.max(0, Math.min(1, typeof opts.volume === 'number' ? opts.volume : 0.7));
+    var startDelaySec = Math.max(0.015, Number(opts.startDelaySec) || 0.015);
+
+    var schedule = buildSequenceSchedule(text, opts);
+    return this.scheduleElements(schedule, frequency, volume, startDelaySec, onEnded);
+  };
+
   const api = {
+    computeFarnsworthTiming: computeFarnsworthTiming,
     computeFarnsworthDelayMs: computeFarnsworthDelayMs,
     buildMorseSchedule: buildMorseSchedule,
+    buildSequenceSchedule: buildSequenceSchedule,
     MorseAudioSynth: MorseAudioSynth
   };
 
