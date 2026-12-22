@@ -99,22 +99,55 @@ test('WORD_SETS has 50 unique US states, POTA/QSO sets, custom parsing, and maxL
   }
 });
 
-test('generateUsCallsign produces only FCC-valid US callsign formats', () => {
+test('generateUsCallsign produces only FCC-valid US callsign formats filtered by maxLength (3-6)', () => {
   const rng = makeRng(99);
-  const validAll = /^(?:[KNW]\d[A-Z]{2,3}|(?:A[A-L]|[KNW][A-Z])\d[A-Z]{1,2}|[KNW][A-Z]\d[A-Z]{3})$/;
-  const validShort = /^(?:[KNW]\d[A-Z]{2}|(?:A[A-L]|[KNW][A-Z])\d[A-Z]{1,2})$/;
+  const validAll = /^(?:[KNW]\d[A-Z]{1,3}|(?:A[A-L]|[KNW][A-Z])\d[A-Z]{1,2}|[KNW][A-Z]\d[A-Z]{3})$/;
+  const validLen3 = /^[KNW]\d[A-Z]$/;
+  const validMax4 = /^(?:[KNW]\d[A-Z]{1,2}|(?:A[A-L]|[KNW][A-Z])\d[A-Z])$/;
+  const validMax5 = /^(?:[KNW]\d[A-Z]{1,3}|(?:A[A-L]|[KNW][A-Z])\d[A-Z]{1,2})$/;
 
-  for (let i = 0; i < 500; i += 1) {
-    const c = words.generateUsCallsign(rng, 'all');
+  const allLens = new Set();
+  for (let i = 0; i < 600; i += 1) {
+    const c = words.generateUsCallsign(rng, 0);
     assert.match(c, validAll, `Invalid US callsign: ${c}`);
     // Ensure no invalid AA..AL 2x3 callsign is ever generated
     assert.ok(!/^A[A-Z]\d[A-Z]{3}$/.test(c), `Invalid A* 2x3 callsign: ${c}`);
+    allLens.add(c.length);
   }
+  assert.deepEqual([...allLens].sort(), [3, 4, 5, 6]);
 
   for (let i = 0; i < 200; i += 1) {
-    const c = words.generateUsCallsign(rng, 'short');
-    assert.match(c, validShort, `Invalid short US callsign: ${c}`);
+    const c = words.generateUsCallsign(rng, 3);
+    assert.equal(c.length, 3, `Expected 3-char US callsign: ${c}`);
+    assert.match(c, validLen3, `Invalid 3-char US callsign: ${c}`);
   }
+
+  const max4Lens = new Set();
+  for (let i = 0; i < 300; i += 1) {
+    const c = words.generateUsCallsign(rng, 4);
+    assert.ok(c.length <= 4, `Expected <=4-char US callsign: ${c}`);
+    assert.match(c, validMax4, `Invalid <=4-char US callsign: ${c}`);
+    max4Lens.add(c.length);
+  }
+  assert.deepEqual([...max4Lens].sort(), [3, 4]);
+
+  const max5Lens = new Set();
+  for (let i = 0; i < 400; i += 1) {
+    const c = words.generateUsCallsign(rng, 5);
+    assert.ok(c.length <= 5, `Expected <=5-char US callsign: ${c}`);
+    assert.match(c, validMax5, `Invalid <=5-char US callsign: ${c}`);
+    max5Lens.add(c.length);
+  }
+  assert.deepEqual([...max5Lens].sort(), [3, 4, 5]);
+
+  const max6Lens = new Set();
+  for (let i = 0; i < 600; i += 1) {
+    const c = words.generateUsCallsign(rng, 6);
+    assert.ok(c.length <= 6, `Expected <=6-char US callsign: ${c}`);
+    assert.match(c, validAll, `Invalid <=6-char US callsign: ${c}`);
+    max6Lens.add(c.length);
+  }
+  assert.deepEqual([...max6Lens].sort(), [3, 4, 5, 6]);
 });
 
 test('gradeSingleItem diffs exact matches, mismatches, and blank skips', () => {
@@ -133,7 +166,7 @@ test('gradeSingleItem diffs exact matches, mismatches, and blank skips', () => {
   assert.equal(blank.errorChars, 2);
 });
 
-test('generateSingleCodeGroup creates exact-length group and avoids immediate repeat', () => {
+test('generateSingleCodeGroup supports fixed lengths (1-5), Any (0 = random 1-5), and avoids immediate repeat', () => {
   const rng = makeRng(7);
   const g1 = words.generateSingleCodeGroup({ chars: ['K', 'M'], groupLength: 3 }, rng);
   assert.equal(g1.length, 3);
@@ -141,6 +174,15 @@ test('generateSingleCodeGroup creates exact-length group and avoids immediate re
 
   const g2 = words.generateSingleCodeGroup({ chars: ['K', 'M'], groupLength: 1, lastGroup: 'K' }, () => 0);
   assert.equal(g2, 'M');
+
+  const anyLens = new Set();
+  for (let i = 0; i < 200; i += 1) {
+    const g = words.generateSingleCodeGroup({ chars: ['K', 'M', 'R'], groupLength: 0 }, rng);
+    assert.ok(g.length >= 1 && g.length <= 5, `Expected 1-5 char group: ${g}`);
+    assert.match(g, /^[KMR]+$/);
+    anyLens.add(g.length);
+  }
+  assert.deepEqual([...anyLens].sort(), [1, 2, 3, 4, 5]);
 });
 
 test('recordGradedChar updates 5-point accuracy scale cleanly', () => {
@@ -245,7 +287,7 @@ test('getCharacterRankings builds separate non-overlapping Accuracy and Timing r
   assert.deepEqual(r.timing.worst.map((x) => x.char), ['A', 'D']);
 });
 
-test('validateImportPayload migrates legacy speed keys into effectiveWpm and ignores removed legacy fields', () => {
+test('validateImportPayload migrates legacy speed/callsign keys and ignores removed legacy fields', () => {
   assert.equal(storage.validateImportPayload('{bad json').ok, false);
 
   const valid = storage.validateImportPayload(JSON.stringify({
@@ -258,9 +300,12 @@ test('validateImportPayload migrates legacy speed keys into effectiveWpm and ign
       startDelaySec: 3,
       groupDurationSec: 120,
       practiceMode: 'words',
+      groupLength: 0,
+      groupCharset: 'numbers',
       wordSets: ['states', 'bogus', 'pota'],
       wordMaxLength: 3,
       callsignFormat: 'short',
+      copyBehindCue: true,
       sessionLength: 25
     },
     progress: {
@@ -278,11 +323,24 @@ test('validateImportPayload migrates legacy speed keys into effectiveWpm and ign
   assert.equal('sessionLength' in valid.settings, false);
   assert.equal('sessionLength' in storage.DEFAULT_SETTINGS, false);
   assert.equal('sessionLength' in storage.sanitizeSettings({ sessionLength: 50 }), false);
+  assert.equal('copyBehindCue' in valid.settings, false);
+  assert.equal('copyBehindCue' in storage.DEFAULT_SETTINGS, false);
+  assert.equal('groupCharset' in valid.settings, false);
+  assert.equal('groupCharset' in storage.DEFAULT_SETTINGS, false);
+  assert.equal('callsignFormat' in valid.settings, false);
+  assert.equal('callsignFormat' in storage.DEFAULT_SETTINGS, false);
   assert.equal(valid.settings.practiceMode, 'words');
+  assert.equal(valid.settings.groupLength, 0);
   assert.deepEqual(valid.settings.wordSets, ['states', 'pota']);
   assert.equal(valid.settings.wordMaxLength, 3);
-  assert.equal(valid.settings.callsignFormat, 'short');
+  assert.equal(valid.settings.callsignMaxLength, 5);
   assert.equal('recentGroupRuns' in valid.progress, false);
+
+  assert.equal(storage.sanitizeSettings({ groupLength: null }).groupLength, 2);
+  assert.equal(storage.sanitizeSettings({ callsignMaxLength: 3 }).callsignMaxLength, 3);
+  assert.equal(storage.sanitizeSettings({ callsignMaxLength: 4 }).callsignMaxLength, 4);
+  assert.equal(storage.sanitizeSettings({ callsignMaxLength: 6 }).callsignMaxLength, 6);
+  assert.equal(storage.sanitizeSettings({ callsignMaxLength: 2 }).callsignMaxLength, 0);
 
   const exported = storage.serializeExport(valid.settings, valid.progress);
   assert.equal(exported.app, 'morse-mobile');

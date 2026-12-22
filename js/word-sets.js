@@ -126,21 +126,30 @@
     return out;
   }
 
-  function generateUsCallsign(rng, formatFilter) {
+  function generateUsCallsign(rng, maxLength) {
     var rand = typeof rng === 'function' ? rng : Math.random;
-    var filter = formatFilter === 'short' ? 'short' : 'all';
+    var maxLen = Number(maxLength) || 0;
     var r = rand();
     var fmt;
 
-    if (filter === 'short') {
-      if (r < 0.34) fmt = '1x2';
-      else if (r < 0.67) fmt = '2x1';
-      else fmt = '2x2';
+    if (maxLen === 3) {
+      fmt = '1x1';
+    } else if (maxLen === 4) {
+      if (r < 0.10) fmt = '1x1';
+      else if (r < 0.55) fmt = '1x2';
+      else fmt = '2x1';
+    } else if (maxLen === 5) {
+      if (r < 0.08) fmt = '1x1';
+      else if (r < 0.31) fmt = '1x2';
+      else if (r < 0.54) fmt = '2x1';
+      else if (r < 0.82) fmt = '2x2';
+      else fmt = '1x3';
     } else {
-      if (r < 0.20) fmt = '1x2';
-      else if (r < 0.40) fmt = '2x1';
-      else if (r < 0.65) fmt = '2x2';
-      else if (r < 0.80) fmt = '1x3';
+      if (r < 0.06) fmt = '1x1';
+      else if (r < 0.25) fmt = '1x2';
+      else if (r < 0.44) fmt = '2x1';
+      else if (r < 0.68) fmt = '2x2';
+      else if (r < 0.82) fmt = '1x3';
       else fmt = '2x3';
     }
 
@@ -148,7 +157,10 @@
     var prefix;
     var suffixLen;
 
-    if (fmt === '1x2') {
+    if (fmt === '1x1') {
+      prefix = pickOne('KNW', rand);
+      suffixLen = 1;
+    } else if (fmt === '1x2') {
       prefix = pickOne('KNW', rand);
       suffixLen = 2;
     } else if (fmt === '1x3') {
@@ -174,7 +186,10 @@
     var chars = Array.isArray(opts.chars) && opts.chars.length > 0
       ? opts.chars
       : data.parseCharacterSet(data.CHAR_PRESETS.letters);
-    var groupLength = Math.max(1, Math.min(5, Math.round(Number(opts.groupLength) || 2)));
+    var isAny = opts.groupLength !== undefined && opts.groupLength !== null && opts.groupLength !== '' && Number(opts.groupLength) === 0;
+    var groupLength = isAny
+      ? (1 + Math.floor(Math.min(Math.max(rand(), 0), 0.9999999999) * 5))
+      : Math.max(1, Math.min(5, Math.round(Number(opts.groupLength) || 2)));
     var lastGroup = opts.lastGroup || null;
 
     var g = '';

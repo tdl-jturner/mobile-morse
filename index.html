@@ -150,7 +150,6 @@
               <button id="btn-toggle-run" class="btn btn-primary" type="button">Start</button>
               <button id="btn-replay" class="btn btn-secondary" type="button" disabled>Replay <kbd>Space</kbd></button>
               <button id="btn-skip" class="btn btn-secondary" type="button" disabled>Skip <kbd>Enter</kbd></button>
-              <button id="btn-charset" class="btn btn-ghost" type="button">Char Set</button>
             </div>
           </section>
         </div>
@@ -159,17 +158,9 @@
         <section id="panel-groups" class="mode-panel drill-stage" hidden aria-label="Code Groups drill">
           <div class="inline-config">
             <div class="config-group">
-              <span class="config-label">Set</span>
+              <span class="config-label">Max Len</span>
               <div class="chip-row">
-                <button class="chip-btn" type="button" data-cg-charset="letters">Letters</button>
-                <button class="chip-btn" type="button" data-cg-charset="numbers">Figures</button>
-                <button class="chip-btn" type="button" data-cg-charset="mixed">Mixed</button>
-                <button class="chip-btn" type="button" data-cg-charset="custom">Custom</button>
-              </div>
-            </div>
-            <div class="config-group">
-              <span class="config-label">Group</span>
-              <div class="chip-row">
+                <button class="chip-btn" type="button" data-cg-len="0">Any</button>
                 <button class="chip-btn" type="button" data-cg-len="1">1</button>
                 <button class="chip-btn" type="button" data-cg-len="2">2</button>
                 <button class="chip-btn" type="button" data-cg-len="3">3</button>
@@ -177,10 +168,6 @@
                 <button class="chip-btn" type="button" data-cg-len="5">5</button>
               </div>
             </div>
-            <label class="toggle-row toggle-inline" for="toggle-cg-copy-behind">
-              <input id="toggle-cg-copy-behind" type="checkbox">
-              <span>Copy behind cue</span>
-            </label>
           </div>
 
           <div class="status-row status-row-spread">
@@ -244,10 +231,6 @@
                 <button class="chip-btn" type="button" data-word-len="5">5</button>
               </div>
             </div>
-            <label class="toggle-row toggle-inline" for="toggle-word-copy-behind">
-              <input id="toggle-word-copy-behind" type="checkbox">
-              <span>Copy behind cue</span>
-            </label>
           </div>
 
           <div id="custom-words-wrap" class="custom-words-wrap" hidden>
@@ -310,16 +293,15 @@
         <section id="panel-callsigns" class="mode-panel drill-stage" hidden aria-label="US Callsign Training">
           <div class="inline-config">
             <div class="config-group">
-              <span class="config-label">Format</span>
+              <span class="config-label">Max Len</span>
               <div class="chip-row">
-                <button class="chip-btn" type="button" data-call-format="all">All US</button>
-                <button class="chip-btn" type="button" data-call-format="short">Short (1×2 / 2×1 / 2×2)</button>
+                <button class="chip-btn" type="button" data-call-len="0">Any</button>
+                <button class="chip-btn" type="button" data-call-len="3">3</button>
+                <button class="chip-btn" type="button" data-call-len="4">4</button>
+                <button class="chip-btn" type="button" data-call-len="5">5</button>
+                <button class="chip-btn" type="button" data-call-len="6">6</button>
               </div>
             </div>
-            <label class="toggle-row toggle-inline" for="toggle-call-copy-behind">
-              <input id="toggle-call-copy-behind" type="checkbox">
-              <span>Copy behind cue</span>
-            </label>
           </div>
 
           <div class="status-row status-row-spread">
@@ -436,7 +418,7 @@
       <div class="modal-body">
         <section id="charset-section" class="settings-group">
           <h3 class="settings-heading">Character Set</h3>
-          <p class="settings-hint">Used by Single Character and Code Groups &ldquo;Custom&rdquo; mode. Progress &amp; reaction times are preserved per character.</p>
+          <p class="settings-hint">Used by Single Character and Code Groups. Progress &amp; reaction times are preserved per character.</p>
 
           <div class="preset-row">
             <button class="chip-btn" type="button" data-preset="letters">A–Z</button>
@@ -535,10 +517,9 @@
         <p>One unified <strong>Effective Speed</strong> drives both ARRL PARIS Farnsworth spacing between characters and the Single Character ICR target (<code>12000 / Effective WPM</code> ms). Keep <strong>Char Speed</strong> high (e.g. 25–30 WPM) to hear whole sounds instead of counting dits and dahs.</p>
         <ul class="help-list">
           <li><strong>Single Character</strong>: instant single-character drills with reaction-time feedback, a 5-point accuracy scale (<code>+1</code> right, <code>−2</code> wrong), and adaptive weighting.</li>
-          <li><strong>Code Groups</strong>: group-by-group drills (lengths <code>1–5</code>) using <code>Letters / Figures / Mixed / Custom</code> sets. Auto-submits on the last character — no <code>Enter</code> needed.</li>
+          <li><strong>Code Groups</strong>: group-by-group drills using your Settings character set, with fixed lengths <code>1–5</code> or <code>Any</code> (random <code>1–5</code>). Auto-submits on the last character — no <code>Enter</code> needed.</li>
           <li><strong>Words</strong>: configurable word sets — <strong>States</strong> (all 50 US abbreviations), <strong>POTA</strong> (on-air CW park exchanges), <strong>QSO</strong> abbreviations, and <strong>Custom</strong> words — filtered by max length.</li>
-          <li><strong>Callsigns</strong>: FCC-valid US callsigns (1×2, 2×1, 2×2, 1×3, and 2×3 without invalid <code>A*</code> 2×3 prefixes).</li>
-          <li><strong>Copy Behind Cue</strong>: optional toggle in Code Groups, Words &amp; Callsigns that tracks whether you wait until playback finishes before typing.</li>
+          <li><strong>Callsigns</strong>: FCC-valid US callsigns (1×1, 1×2, 2×1, 2×2, 1×3, and 2×3 without invalid <code>A*</code> 2×3 prefixes), filtered by max length (<code>Any</code>, <code>3–6</code>).</li>
         </ul>
 
         <h3 class="settings-heading">Prosign Keys</h3>

@@ -38,8 +38,6 @@
       errors: 0,
       totalChars: 0,
       errorChars: 0,
-      audioEnded: false,
-      typedEarly: false,
       logged: false,
       lastItem: null,
       nextTimer: null,
@@ -98,9 +96,7 @@
     btnToggleRun: document.getElementById('btn-toggle-run'),
     btnReplay: document.getElementById('btn-replay'),
     btnSkip: document.getElementById('btn-skip'),
-    btnCharset: document.getElementById('btn-charset'),
     // Code Groups (group-by-group)
-    toggleCgCopyBehind: document.getElementById('toggle-cg-copy-behind'),
     cgLamp: document.getElementById('cg-lamp'),
     cgStatus: document.getElementById('cg-status'),
     cgProgress: document.getElementById('cg-progress'),
@@ -113,7 +109,6 @@
     btnCgReplay: document.getElementById('btn-cg-replay'),
     btnCgSkip: document.getElementById('btn-cg-skip'),
     // Word Training
-    toggleWordCopyBehind: document.getElementById('toggle-word-copy-behind'),
     customWordsWrap: document.getElementById('custom-words-wrap'),
     customWordsInput: document.getElementById('custom-words-input'),
     customWordsStatus: document.getElementById('custom-words-status'),
@@ -130,7 +125,6 @@
     btnWordReplay: document.getElementById('btn-word-replay'),
     btnWordSkip: document.getElementById('btn-word-skip'),
     // US Callsigns
-    toggleCallCopyBehind: document.getElementById('toggle-call-copy-behind'),
     callLamp: document.getElementById('call-lamp'),
     callStatus: document.getElementById('call-status'),
     callProgress: document.getElementById('call-progress'),
@@ -159,7 +153,6 @@
     // Settings Modal
     settingsModal: document.getElementById('settings-modal'),
     btnCloseSettings: document.getElementById('btn-close-settings'),
-    charsetSection: document.getElementById('charset-section'),
     charsetInput: document.getElementById('charset-input'),
     btnApplyCharset: document.getElementById('btn-apply-charset'),
     charsetError: document.getElementById('charset-error'),
@@ -204,7 +197,7 @@
       skipBtn: el.btnCgSkip,
       generateNext: function (session) {
         return words.generateSingleCodeGroup({
-          chars: getCodeGroupChars(),
+          chars: state.activeChars.slice(),
           groupLength: settings.groupLength,
           lastGroup: session.lastItem
         });
@@ -250,7 +243,7 @@
       replayBtn: el.btnCallReplay,
       skipBtn: el.btnCallSkip,
       generateNext: function () {
-        return words.generateUsCallsign(Math.random, settings.callsignFormat);
+        return words.generateUsCallsign(Math.random, settings.callsignMaxLength);
       },
       emptyMessage: null
     }
@@ -259,11 +252,10 @@
 
   var presetButtons = document.querySelectorAll('[data-preset]');
   var modeButtons = document.querySelectorAll('[data-mode]');
-  var cgCharsetButtons = document.querySelectorAll('[data-cg-charset]');
   var cgLenButtons = document.querySelectorAll('[data-cg-len]');
   var wordSetButtons = document.querySelectorAll('[data-word-set]');
   var wordLenButtons = document.querySelectorAll('[data-word-len]');
-  var callFormatButtons = document.querySelectorAll('[data-call-format]');
+  var callLenButtons = document.querySelectorAll('[data-call-len]');
 
   function isModalOpen() {
     return !el.settingsModal.hidden || !el.helpModal.hidden;
@@ -458,12 +450,6 @@
     persist();
   }
 
-  function syncCopyBehindToggles() {
-    el.toggleCgCopyBehind.checked = settings.copyBehindCue;
-    el.toggleWordCopyBehind.checked = settings.copyBehindCue;
-    el.toggleCallCopyBehind.checked = settings.copyBehindCue;
-  }
-
   // ===== Mode & View Switching =====
   function syncModeConfigUI() {
     var m = settings.practiceMode;
@@ -474,9 +460,6 @@
 
     for (var i = 0; i < modeButtons.length; i += 1) {
       modeButtons[i].classList.toggle('is-active', modeButtons[i].dataset.mode === m);
-    }
-    for (var j = 0; j < cgCharsetButtons.length; j += 1) {
-      cgCharsetButtons[j].classList.toggle('is-active', cgCharsetButtons[j].dataset.cgCharset === settings.groupCharset);
     }
     for (var k = 0; k < cgLenButtons.length; k += 1) {
       cgLenButtons[k].classList.toggle('is-active', Number(cgLenButtons[k].dataset.cgLen) === settings.groupLength);
@@ -491,11 +474,10 @@
     for (var wl = 0; wl < wordLenButtons.length; wl += 1) {
       wordLenButtons[wl].classList.toggle('is-active', Number(wordLenButtons[wl].dataset.wordLen) === settings.wordMaxLength);
     }
-    for (var cf = 0; cf < callFormatButtons.length; cf += 1) {
-      callFormatButtons[cf].classList.toggle('is-active', callFormatButtons[cf].dataset.callFormat === settings.callsignFormat);
+    for (var cl = 0; cl < callLenButtons.length; cl += 1) {
+      callLenButtons[cl].classList.toggle('is-active', Number(callLenButtons[cl].dataset.callLen) === settings.callsignMaxLength);
     }
 
-    syncCopyBehindToggles();
     for (var mk = 0; mk < ITEM_MODE_KEYS.length; mk += 1) {
       updateModeProgress(ITEM_MODE_KEYS[mk]);
     }
@@ -738,13 +720,6 @@
   }
 
   // ===== Shared Group / Word / Callsign Helpers =====
-  function getCodeGroupChars() {
-    if (settings.groupCharset === 'numbers') return data.parseCharacterSet(data.CHAR_PRESETS.numbers);
-    if (settings.groupCharset === 'mixed') return data.parseCharacterSet(data.CHAR_PRESETS.alphanumeric);
-    if (settings.groupCharset === 'custom') return state.activeChars.slice();
-    return data.parseCharacterSet(data.CHAR_PRESETS.letters);
-  }
-
   function formatAccPct(session) {
     if (!session || session.totalChars <= 0) return '—';
     return Math.max(0, Math.round(((session.totalChars - session.errorChars) / session.totalChars) * 100)) + '% acc';
@@ -790,7 +765,6 @@
     var session = cfg.session;
     if (!session.active || !session.current) return;
     var item = session.current;
-    session.audioEnded = false;
     cfg.lampEl.classList.add('is-sending');
     cfg.statusEl.textContent = 'Sending…';
     synth.playSequence(item, {
@@ -802,9 +776,8 @@
       startDelaySec: 0.08
     }, function () {
       if (!session.active || session.current !== item) return;
-      session.audioEnded = true;
       cfg.lampEl.classList.remove('is-sending');
-      cfg.statusEl.textContent = settings.copyBehindCue ? 'Ready — copy behind ✓' : 'Type answer';
+      cfg.statusEl.textContent = 'Type answer';
     });
   }
 
@@ -824,9 +797,8 @@
     }
     session.current = next;
     session.lastItem = next;
-    session.typedEarly = false;
     cfg.inputEl.value = '';
-    setBoxFeedback(cfg.feedbackEl, cfg.mainEl, cfg.subEl, cfg.statusEl, 'sending', '···', settings.copyBehindCue ? 'Wait until finished before typing' : 'Auto-submits on last char · Space replays · Enter skips', 'Sending…');
+    setBoxFeedback(cfg.feedbackEl, cfg.mainEl, cfg.subEl, cfg.statusEl, 'sending', '···', 'Auto-submits on last char · Space replays · Enter skips', 'Sending…');
     updateModeControls(key);
     playModeItem(key);
     focusNoScroll(cfg.inputEl);
@@ -860,7 +832,6 @@
     var rawTyped = isSkip ? '' : cfg.inputEl.value;
     cfg.inputEl.value = '';
 
-    var waited = !session.typedEarly && session.audioEnded;
     var graded = words.gradeSingleItem(session.current, rawTyped);
     session.count += 1;
     session.totalChars += graded.expected.length;
@@ -874,13 +845,12 @@
 
     var expDisplay = data.formatTokenDisplay(graded.expected);
     var typedDisplay = data.formatTokenDisplay(graded.typed);
-    var cbNote = settings.copyBehindCue ? (waited ? ' · Copied behind ✓' : ' · Started early') : '';
     if (graded.exactMatch) {
-      setBoxFeedback(cfg.feedbackEl, cfg.mainEl, cfg.subEl, cfg.statusEl, 'icr', expDisplay + ' ✓', 'Exact match' + cbNote, 'Correct');
+      setBoxFeedback(cfg.feedbackEl, cfg.mainEl, cfg.subEl, cfg.statusEl, 'icr', expDisplay + ' ✓', 'Exact match', 'Correct');
     } else if (isSkip || graded.typed === '') {
       setBoxFeedback(cfg.feedbackEl, cfg.mainEl, cfg.subEl, cfg.statusEl, 'skip', 'Skipped: ' + expDisplay, 'Moving to next…', 'Skipped');
     } else {
-      setBoxFeedback(cfg.feedbackEl, cfg.mainEl, cfg.subEl, cfg.statusEl, 'miss', expDisplay, 'You typed: ' + typedDisplay + ' · Diff: ' + renderItemDiffText(graded.charDiffs) + cbNote, 'Missed');
+      setBoxFeedback(cfg.feedbackEl, cfg.mainEl, cfg.subEl, cfg.statusEl, 'miss', expDisplay, 'You typed: ' + typedDisplay + ' · Diff: ' + renderItemDiffText(graded.charDiffs), 'Missed');
       if (settings.errorBuzzOnMiss) synth.playErrorBuzz({ volume: settings.volume });
     }
 
@@ -945,9 +915,6 @@
       var session = cfg.session;
       if (!session.active || !session.current) return;
       var cleaned = cfg.inputEl.value.trim();
-      if (!session.audioEnded && cleaned.length > 0) {
-        session.typedEarly = true;
-      }
       if (cleaned.length >= session.current.length) {
         submitModeAnswer(key);
       }
@@ -1288,15 +1255,12 @@
     return true;
   }
 
-  function openSettings(scrollToCharset) {
+  function openSettings() {
     stopAllModes();
     setInlineMessage(el.charsetError, '', '');
     setInlineMessage(el.dataStatus, '', '');
     syncSettingsUI();
     el.settingsModal.hidden = false;
-    if (scrollToCharset && el.charsetSection && typeof el.charsetSection.scrollIntoView === 'function') {
-      el.charsetSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
   }
 
   function closeSettings() { el.settingsModal.hidden = true; }
@@ -1306,8 +1270,7 @@
   // ===== Event Bindings =====
   el.tabPractice.addEventListener('click', function () { switchView('practice'); });
   el.tabStats.addEventListener('click', function () { switchView('stats'); });
-  el.btnOpenSettings.addEventListener('click', function () { openSettings(false); });
-  el.btnCharset.addEventListener('click', function () { openSettings(true); });
+  el.btnOpenSettings.addEventListener('click', openSettings);
   el.btnCloseSettings.addEventListener('click', closeSettings);
   el.btnOpenHelp.addEventListener('click', openHelp);
   el.btnCloseHelp.addEventListener('click', closeHelp);
@@ -1332,27 +1295,7 @@
   el.btnReplay.addEventListener('click', function () { handleMachineReplay(); if (isRunning) focusNoScroll(el.keyInput); });
   el.btnSkip.addEventListener('click', function () { handleMachineSkip(); if (isRunning) focusNoScroll(el.keyInput); });
 
-  // Copy Behind toggles (shared across Code Groups, Words, Callsigns)
-  function bindCopyBehindToggle(toggleEl) {
-    toggleEl.addEventListener('change', function () {
-      settings.copyBehindCue = !!toggleEl.checked;
-      syncCopyBehindToggles();
-      persist();
-    });
-  }
-  bindCopyBehindToggle(el.toggleCgCopyBehind);
-  bindCopyBehindToggle(el.toggleWordCopyBehind);
-  bindCopyBehindToggle(el.toggleCallCopyBehind);
-
   // Code Groups controls
-  for (var cgc = 0; cgc < cgCharsetButtons.length; cgc += 1) {
-    cgCharsetButtons[cgc].addEventListener('click', function (e) {
-      if (ITEM_MODES.groups.session.active) stopAllModes();
-      settings.groupCharset = e.currentTarget.dataset.cgCharset;
-      syncModeConfigUI();
-      persist();
-    });
-  }
   for (var cgl = 0; cgl < cgLenButtons.length; cgl += 1) {
     cgLenButtons[cgl].addEventListener('click', function (e) {
       if (ITEM_MODES.groups.session.active) stopAllModes();
@@ -1397,10 +1340,10 @@
   });
 
   // US Callsigns controls
-  for (var cf = 0; cf < callFormatButtons.length; cf += 1) {
-    callFormatButtons[cf].addEventListener('click', function (e) {
+  for (var cl = 0; cl < callLenButtons.length; cl += 1) {
+    callLenButtons[cl].addEventListener('click', function (e) {
       if (ITEM_MODES.callsigns.session.active) stopAllModes();
-      settings.callsignFormat = e.currentTarget.dataset.callFormat;
+      settings.callsignMaxLength = Number(e.currentTarget.dataset.callLen);
       syncModeConfigUI();
       persist();
     });

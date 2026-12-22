@@ -22,20 +22,18 @@
     statsSort: 'set',
     practiceMode: 'machine',
     groupLength: 2,
-    groupCharset: 'letters',
     wordSets: ['states', 'pota', 'qso'],
     customWords: '',
     wordMaxLength: 0,
-    callsignFormat: 'all',
-    copyBehindCue: false
+    callsignMaxLength: 0
   };
 
   const VALID_STATS_SORTS = ['set', 'accuracy', 'timing'];
   const VALID_MODES = ['machine', 'groups', 'words', 'callsigns'];
-  const VALID_GROUP_CHARSETS = ['letters', 'numbers', 'mixed', 'custom'];
+  const VALID_GROUP_LENGTHS = [0, 1, 2, 3, 4, 5];
   const VALID_WORD_SETS = ['states', 'pota', 'qso', 'custom'];
   const VALID_WORD_MAX_LENS = [0, 2, 3, 4, 5];
-  const VALID_CALL_FORMATS = ['all', 'short'];
+  const VALID_CALL_MAX_LENS = [0, 3, 4, 5, 6];
 
   function clamp(val, min, max, fallback) {
     var num = Number(val);
@@ -72,9 +70,20 @@
       effectiveWpm = Math.round(clamp(12000 / src.icrTargetMs, 5, wpm, effectiveWpm));
     }
 
-    var wordMaxLength = VALID_WORD_MAX_LENS.indexOf(Number(src.wordMaxLength)) !== -1
+    var groupLength = (src.groupLength !== undefined && src.groupLength !== null && src.groupLength !== '' && VALID_GROUP_LENGTHS.indexOf(Number(src.groupLength)) !== -1)
+      ? Number(src.groupLength)
+      : DEFAULT_SETTINGS.groupLength;
+
+    var wordMaxLength = (src.wordMaxLength !== undefined && src.wordMaxLength !== null && src.wordMaxLength !== '' && VALID_WORD_MAX_LENS.indexOf(Number(src.wordMaxLength)) !== -1)
       ? Number(src.wordMaxLength)
       : DEFAULT_SETTINGS.wordMaxLength;
+
+    var callsignMaxLength = DEFAULT_SETTINGS.callsignMaxLength;
+    if (src.callsignMaxLength !== undefined && src.callsignMaxLength !== null && src.callsignMaxLength !== '' && VALID_CALL_MAX_LENS.indexOf(Number(src.callsignMaxLength)) !== -1) {
+      callsignMaxLength = Number(src.callsignMaxLength);
+    } else if (src.callsignFormat === 'short') {
+      callsignMaxLength = 5;
+    }
 
     return {
       wpm: wpm,
@@ -86,13 +95,11 @@
       errorBuzzOnMiss: typeof src.errorBuzzOnMiss === 'boolean' ? src.errorBuzzOnMiss : DEFAULT_SETTINGS.errorBuzzOnMiss,
       statsSort: VALID_STATS_SORTS.indexOf(src.statsSort) !== -1 ? src.statsSort : DEFAULT_SETTINGS.statsSort,
       practiceMode: VALID_MODES.indexOf(src.practiceMode) !== -1 ? src.practiceMode : DEFAULT_SETTINGS.practiceMode,
-      groupLength: Math.round(clamp(src.groupLength, 1, 5, DEFAULT_SETTINGS.groupLength)),
-      groupCharset: VALID_GROUP_CHARSETS.indexOf(src.groupCharset) !== -1 ? src.groupCharset : DEFAULT_SETTINGS.groupCharset,
+      groupLength: groupLength,
       wordSets: sanitizeWordSets(src.wordSets),
       customWords: typeof src.customWords === 'string' ? src.customWords.slice(0, 4000) : '',
       wordMaxLength: wordMaxLength,
-      callsignFormat: VALID_CALL_FORMATS.indexOf(src.callsignFormat) !== -1 ? src.callsignFormat : DEFAULT_SETTINGS.callsignFormat,
-      copyBehindCue: typeof src.copyBehindCue === 'boolean' ? src.copyBehindCue : DEFAULT_SETTINGS.copyBehindCue
+      callsignMaxLength: callsignMaxLength
     };
   }
 
