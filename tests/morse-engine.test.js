@@ -71,7 +71,16 @@ test('computeFarnsworthTiming and buildSequenceSchedule follow ARRL PARIS Farnsw
 test('WORD_SETS has 50 unique US states, POTA/QSO sets, custom parsing, and maxLength filtering', () => {
   assert.equal(words.WORD_SETS.states.length, 50);
   assert.equal(new Set(words.WORD_SETS.states).size, 50);
-  assert.ok(words.WORD_SETS.pota.length >= 40);
+  assert.equal(words.WORD_SETS.pota.length, 30);
+  assert.equal(new Set(words.WORD_SETS.pota).size, 30);
+  const potaPool = words.getWordPool({ enabledSets: ['pota'], maxLength: 0 });
+  assert.equal(potaPool.length, 30);
+  for (const w of ['P2P', '5NN', 'BK', 'RR', 'EE', '72', 'QRT']) {
+    assert.ok(words.WORD_SETS.pota.includes(w), `Expected POTA word: ${w}`);
+  }
+  for (const w of ['SOTA', 'CPI', 'NR', 'NIL', 'DUP', 'DUPE', 'PARK', '2FER', '3FER', 'QSO', 'QRP', 'SRI', 'QRV', 'QRM', 'QRN', 'QSB', 'CFM', 'PSE', 'B4']) {
+    assert.ok(!words.WORD_SETS.pota.includes(w), `Unexpected removed POTA word: ${w}`);
+  }
   assert.ok(words.WORD_SETS.qso.length >= 80);
 
   const max3 = words.getWordPool({ enabledSets: ['states', 'pota', 'qso'], maxLength: 3 });
@@ -81,7 +90,13 @@ test('WORD_SETS has 50 unique US states, POTA/QSO sets, custom parsing, and maxL
   const custom = words.getWordPool({ enabledSets: ['custom'], customWords: 'cq, test, bad!word, k7abc cq', maxLength: 0 });
   assert.deepEqual(custom, ['CQ', 'TEST', 'K7ABC']);
 
-  assert.match(words.generatePotaParkId(makeRng(7)), /^US\d{4}$/);
+  assert.equal('generatePotaParkId' in words, false);
+  const rng = makeRng(7);
+  const potaSet = new Set(words.WORD_SETS.pota);
+  for (let i = 0; i < 200; i += 1) {
+    const picked = words.pickNextWord({ enabledSets: ['pota'], maxLength: 0 }, rng);
+    assert.ok(potaSet.has(picked), `Unexpected generated word: ${picked}`);
+  }
 });
 
 test('generateUsCallsign produces only FCC-valid US callsign formats', () => {

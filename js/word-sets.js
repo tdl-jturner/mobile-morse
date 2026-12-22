@@ -14,12 +14,11 @@
       'SD', 'TN', 'TX', 'UT', 'VT', 'VA', 'WA', 'WV', 'WI', 'WY'
     ],
     pota: [
-      'CQ', 'POTA', 'US', 'RST', '599', '579', '559', 'TU', '73', 'GL',
-      'GA', 'GE', 'GM', 'ES', 'TNX', 'FB', 'DE', 'QTH', 'QSL',
-      'QRZ', 'QSY', 'QRM', 'QRN', 'QSB', 'QRP', 'AGN', 'NR', 'PARK', '2FER',
-      '3FER', 'SOTA', 'RIG', 'ANT', 'EFHW', 'VERT', 'DIPOLE', 'BATT', 'WX', 'UR',
-      'MY', 'NAME', 'OP', 'HW', 'CPI', 'CFM', 'PSE', 'SRI', 'WATT', 'SOLID',
-      'COPY', 'HPE', 'CUAGN', 'B4', 'DUP', 'NIL', 'SIG', 'FER'
+      'CQ', 'POTA', 'DE', 'P2P',
+      'RST', '5NN', '599', '579', '559', '449', '339',
+      'UR', 'TU', 'TNX', '73', '72', 'GL', 'FB', 'ES',
+      'GM', 'GA', 'GE', 'BK', 'RR', 'EE',
+      'QSL', 'QRZ', 'QRT', 'QSY', 'AGN'
     ],
     qso: [
       'CQ', 'DE', 'RST', '599', '579', '559', 'QTH', 'NAME', 'RIG', 'ANT',
@@ -70,13 +69,6 @@
     return result;
   }
 
-  function generatePotaParkId(rng) {
-    var rand = typeof rng === 'function' ? rng : Math.random;
-    var num = 1 + Math.floor(rand() * 9999);
-    var padded = String(Math.min(9999, Math.max(1, num))).padStart(4, '0');
-    return 'US' + padded;
-  }
-
   function getWordPool(options) {
     var opts = options || {};
     var enabled = Array.isArray(opts.enabledSets) ? opts.enabledSets : ['states', 'pota', 'qso'];
@@ -109,17 +101,9 @@
   function pickNextWord(options, rng) {
     var rand = typeof rng === 'function' ? rng : Math.random;
     var opts = options || {};
-    var enabled = Array.isArray(opts.enabledSets) ? opts.enabledSets : ['states', 'pota', 'qso'];
-    var maxLength = Number(opts.maxLength) || 0;
     var lastWord = opts.lastWord || null;
 
     var pool = getWordPool(opts);
-    var allowParkId = enabled.indexOf('pota') !== -1 && (maxLength === 0 || maxLength >= 6);
-
-    if (allowParkId && (pool.length === 0 || rand() < 0.15)) {
-      return generatePotaParkId(rand);
-    }
-
     if (pool.length === 0) {
       return null;
     }
@@ -235,7 +219,6 @@
   const api = {
     WORD_SETS: WORD_SETS,
     parseCustomWords: parseCustomWords,
-    generatePotaParkId: generatePotaParkId,
     getWordPool: getWordPool,
     pickNextWord: pickNextWord,
     generateUsCallsign: generateUsCallsign,
