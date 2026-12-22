@@ -288,3 +288,163 @@ test('playErrorBuzz and playCharacter run safely in headless env and errorBuzzOn
   assert.equal(storage.sanitizeSettings({}).errorBuzzOnMiss, true);
   assert.equal(storage.sanitizeSettings({ errorBuzzOnMiss: false }).errorBuzzOnMiss, false);
 });
+
+function createMockAudioContext(initialState) {
+  const events = {
+    resumeCalls: 0,
+    bufferSourcesStarted: 0,
+    oscStarted: 0,
+    oscStopped: 0,
+    linearRamps: 0,
+    curveCalls: 0
+  };
+  let resolveResume = null;
+
+  class MockAudioContext {
+    constructor() {
+      this.state = initialState;
+      this.currentTime = 0;
+      this.destination = {};
+    }
+    resume() {
+      events.resumeCalls += 1;
+      return new Promise((resolve) => {
+        resolveResume = () => {
+          this.state = 'running';
+          resolve();
+        };
+      });
+    }
+    createBuffer(channels, length, sampleRate) {
+      return { channels, length, sampleRate };
+    }
+    createBufferSource() {
+      return {
+        buffer: null,
+        connect() {},
+        start() { events.bufferSourcesStarted += 1; }
+      };
+    }
+    createOscillator() {
+      return {
+        type: 'sine',
+        frequency: { setValueAtTime() {} },
+        connect() {},
+        start() { events.oscStarted += 1; },
+        stop() { events.oscStopped += 1; }
+      };
+    }
+    createGain() {
+      return {
+        gain: {
+          value: 0,
+          setValueAtTime() {},
+          linearRampToValueAtTime() { events.linearRamps += 1; },
+          cancelScheduledValues() {},
+          cancelAndHoldAtTime() {},
+          setValueCurveAtTime() {
+            events.curveCalls += 1;
+            throw new Error('NotSupportedError: overlapping setValueCurveAtTime');
+          }
+        },
+        connect() {}
+      };
+    }
+  }
+
+  return {
+    MockAudioContext,
+    events,
+    finishResume() {
+      if (resolveResume) {
+        const fn = resolveResume;
+        resolveResume = null;
+        fn();
+      }
+    }
+  };
+}
+
+test('iOS unlock resumes suspended/interrupted context, plays 1-sample silent buffer, and sets audioSession playback', () => {
+  const prevAudioCtx = globalThis.AudioContext;
+  const audioSessionDesc = Object.getOwnPropertyDescriptor(globalThis.navigator || {}, 'audioSession');
+  const mockSession = { type: 'ambient' };
+  const mock = createMockAudioContext('suspended');
+
+  try {
+    globalThis.AudioContext = mock.MockAudioContext;
+    if (globalThis.navigator) {
+      Object.defineProperty(globalThis.navigator, 'audioSession', {
+        value: mockSession,
+        configurable: true
+      });
+    }
+
+    const synth = new audio.MorseAudioSynth();
+    synth.unlock();
+    assert.equal(mockSession.type, 'playback');
+    assert.equal(mock.events.resumeCalls, 1);
+    assert.equal(mock.events.bufferSourcesStarted, 1);
+
+    mock.finishResume();
+    synth.ctx.state = 'interrupted';
+    synth.unlock();
+    assert.equal(mock.events.resumeCalls, 2);
+    assert.equal(mock.events.bufferSourcesStarted, 2);
+  } finally {
+    globalThis.AudioContext = prevAudioCtx;
+    if (globalThis.navigator) {
+      if (audioSessionDesc) {
+        Object.defineProperty(globalThis.navigator, 'audioSession', audioSessionDesc);
+      } else {
+        delete globalThis.navigator.audioSession;
+      }
+    }
+  }
+});
+
+test('playCharacter avoids setValueCurveAtTime, waits for async resume, invokes onEnded, and stop cancels pending start', async () => {
+  const prevAudioCtx = globalThis.AudioContext;
+  const mock = createMockAudioContext('suspended');
+
+  try {
+    globalThis.AudioContext = mock.MockAudioContext;
+    const synth = new audio.MorseAudioSynth();
+
+    let ended = false;
+    synth.playCharacter('E', { wpm: 40 }, () => { ended = true; });
+    assert.equal(mock.events.resumeCalls, 1);
+    assert.equal(mock.events.oscStarted, 0);
+
+    mock.finishResume();
+    await new Promise((r) => setTimeout(r, 10));
+    assert.equal(mock.events.curveCalls, 0);
+    assert.ok(mock.events.linearRamps >= 8);
+    assert.equal(mock.events.oscStarted, 1);
+    assert.equal(mock.events.oscStopped, 1);
+
+    await new Promise((r) => setTimeout(r, 80));
+    assert.equal(ended, true);
+
+    // Calling stop() before resume resolves cancels pending playback
+    synth.ctx.state = 'interrupted';
+    const prevStarted = mock.events.oscStarted;
+    synth.playCharacter('E', { wpm: 40 });
+    synth.stop();
+    mock.finishResume();
+    await new Promise((r) => setTimeout(r, 10));
+    assert.equal(mock.events.oscStarted, prevStarted);
+
+    // playErrorBuzz resumes interrupted context cleanly
+    synth.ctx.state = 'interrupted';
+    const prevResume = mock.events.resumeCalls;
+    synth.playErrorBuzz({ volume: 0.5 });
+    assert.equal(mock.events.resumeCalls, prevResume + 1);
+    mock.finishResume();
+    await new Promise((r) => setTimeout(r, 10));
+    assert.equal(mock.events.oscStarted, prevStarted + 2);
+    synth.stop();
+  } finally {
+    globalThis.AudioContext = prevAudioCtx;
+  }
+});

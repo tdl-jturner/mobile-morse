@@ -490,10 +490,13 @@
       volume: settings.volume
     }, function () {
       el.signalLamp.classList.remove('is-sending');
-      if (isRunning && state.currentChar === ch && !state.missedCurrent) {
-        el.statusText.textContent = 'Listen & Type';
-      } else if (isRunning && state.currentChar === ch && state.missedCurrent) {
-        el.statusText.textContent = 'Try Again';
+      if (isRunning && state.currentChar === ch) {
+        soundEndPerf = performance.now();
+        if (!state.missedCurrent) {
+          el.statusText.textContent = 'Listen & Type';
+        } else {
+          el.statusText.textContent = 'Try Again';
+        }
       }
     });
 
@@ -1394,6 +1397,21 @@
     if (e.key && e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
       e.preventDefault();
       handleMachineInput(e.key);
+    }
+  });
+
+  // Global iOS / WebKit gesture audio unlock & background recovery
+  function unlockAudioOnGesture() {
+    if (!synth.ctx || synth.ctx.state !== 'running' || !synth.htmlAudioUnlocked) {
+      synth.unlock();
+    }
+  }
+  document.addEventListener('touchstart', unlockAudioOnGesture, { passive: true, capture: true });
+  document.addEventListener('pointerdown', unlockAudioOnGesture, { passive: true, capture: true });
+  document.addEventListener('keydown', unlockAudioOnGesture, { passive: true, capture: true });
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'visible') {
+      synth.resetUnlockFlags();
     }
   });
 

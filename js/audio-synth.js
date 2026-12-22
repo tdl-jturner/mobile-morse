@@ -80,22 +80,12 @@
     };
   }
 
-  function makeAttackCurve(peak, samples) {
-    var curve = new Float32Array(samples);
-    for (var i = 0; i < samples; i += 1) {
-      var x = i / (samples - 1);
-      curve[i] = peak * 0.5 * (1 - Math.cos(Math.PI * x));
-    }
-    return curve;
-  }
+  var SILENT_WAV_URI = 'data:audio/wav;base64,UklGRuwAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YcgAAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgA==';
 
-  function makeDecayCurve(peak, samples) {
-    var curve = new Float32Array(samples);
-    for (var i = 0; i < samples; i += 1) {
-      var x = i / (samples - 1);
-      curve[i] = peak * 0.5 * (1 + Math.cos(Math.PI * x));
-    }
-    return curve;
+  function isIosDevice() {
+    if (typeof navigator === 'undefined') return false;
+    var ua = navigator.userAgent || '';
+    return /iP(hone|ad|od)/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
   }
 
   function MorseAudioSynth() {
@@ -103,7 +93,15 @@
     this.activeOscs = [];
     this.activeGain = null;
     this.endTimer = null;
+    this.playGen = 0;
+    this.bufferUnlocked = false;
+    this.htmlAudioUnlocked = false;
+    this.silentAudioEl = null;
   }
+
+  MorseAudioSynth.prototype.resetUnlockFlags = function () {
+    this.htmlAudioUnlocked = false;
+  };
 
   MorseAudioSynth.prototype.ensureContext = function () {
     if (!this.ctx) {
@@ -117,18 +115,75 @@
   };
 
   MorseAudioSynth.prototype.unlock = function () {
+    if (typeof navigator !== 'undefined' && navigator.audioSession) {
+      try {
+        navigator.audioSession.type = 'playback';
+      } catch (_sessionErr) {
+        // Ignore read-only or unsupported audioSession
+      }
+    }
+
     var ctx = this.ensureContext();
     if (!ctx) return;
-    if (ctx.state === 'suspended' && typeof ctx.resume === 'function') {
+
+    var needsWake = !this.bufferUnlocked || ctx.state !== 'running';
+
+    if (ctx.state !== 'running' && typeof ctx.resume === 'function') {
       try {
-        ctx.resume();
+        var resumeRes = ctx.resume();
+        if (resumeRes && typeof resumeRes.catch === 'function') {
+          resumeRes.catch(function () {});
+        }
       } catch (_err) {
         // Ignore resume errors on restricted platforms
+      }
+    }
+
+    if (needsWake && typeof ctx.createBuffer === 'function' && typeof ctx.createBufferSource === 'function') {
+      try {
+        var buf = ctx.createBuffer(1, 1, 22050);
+        var src = ctx.createBufferSource();
+        src.buffer = buf;
+        src.connect(ctx.destination);
+        if (typeof src.start === 'function') {
+          src.start(0);
+        }
+        this.bufferUnlocked = true;
+      } catch (_bufErr) {
+        // Ignore silent buffer errors
+      }
+    }
+
+    if (isIosDevice() && !this.htmlAudioUnlocked && typeof global.Audio === 'function') {
+      try {
+        if (!this.silentAudioEl) {
+          var audioEl = new global.Audio(SILENT_WAV_URI);
+          audioEl.playsInline = true;
+          if (typeof audioEl.setAttribute === 'function') {
+            audioEl.setAttribute('playsinline', '');
+          }
+          this.silentAudioEl = audioEl;
+        }
+        var self = this;
+        var playPromise = this.silentAudioEl.play();
+        if (playPromise && typeof playPromise.then === 'function') {
+          playPromise.then(function () {
+            self.htmlAudioUnlocked = true;
+          }, function () {
+            // Will retry on next user gesture
+          });
+        } else {
+          this.htmlAudioUnlocked = true;
+        }
+      } catch (_audioErr) {
+        // Ignore HTML audio unlock errors
       }
     }
   };
 
   MorseAudioSynth.prototype.stop = function () {
+    this.playGen += 1;
+
     if (this.endTimer !== null) {
       clearTimeout(this.endTimer);
       this.endTimer = null;
@@ -173,6 +228,7 @@
     var totalMs = Math.round((leadIn + schedule.totalDuration) * 1000);
 
     this.stop();
+    var gen = this.playGen;
 
     if (schedule.elements.length === 0) {
       if (typeof onEnded === 'function') onEnded();
@@ -189,80 +245,81 @@
       return { totalDurationMs: totalMs, audioDurationMs: audioDurationMs, startDelayMs: startDelayMs };
     }
 
-    if (ctx.state === 'suspended' && typeof ctx.resume === 'function') {
-      try {
-        ctx.resume();
-      } catch (_err) {
-        // Ignore resume failure
-      }
-    }
+    var self = this;
 
-    var startAt = ctx.currentTime + leadIn;
-    var osc = ctx.createOscillator();
-    var gain = ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(frequency, startAt);
+    function startNodes() {
+      if (self.playGen !== gen) return;
 
-    gain.gain.setValueAtTime(0, ctx.currentTime);
-    osc.connect(gain);
-    gain.connect(ctx.destination);
+      var now = ctx.currentTime;
+      var startAt = now + leadIn;
+      var osc = ctx.createOscillator();
+      var gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(frequency, now);
 
-    var peak = volume * 0.45;
-    var attackCurve = makeAttackCurve(peak, 32);
-    var decayCurve = makeDecayCurve(peak, 32);
-    var rise = schedule.rise;
-    var eps = 0.0005;
+      gain.gain.setValueAtTime(0, now);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
 
-    for (var i = 0; i < schedule.elements.length; i += 1) {
-      var el = schedule.elements[i];
-      var tStart = startAt + el.start;
-      var tEnd = startAt + el.end;
-      var elDur = tEnd - tStart;
-      var segRise = Math.min(rise, elDur * 0.4);
-      var tAttackEnd = tStart + segRise;
-      var tDecayStart = Math.max(tAttackEnd + eps, tEnd - segRise);
-      var segDecay = Math.max(0.001, tEnd - tDecayStart);
+      var peak = volume * 0.45;
+      var rise = schedule.rise;
 
-      try {
-        if (segRise >= 0.001 && tDecayStart > tAttackEnd) {
-          gain.gain.setValueAtTime(0, tStart);
-          gain.gain.setValueCurveAtTime(attackCurve, tStart, segRise);
-          gain.gain.setValueAtTime(peak, tAttackEnd);
-          gain.gain.setValueAtTime(peak, tDecayStart);
-          gain.gain.setValueCurveAtTime(decayCurve, tDecayStart, segDecay);
-          gain.gain.setValueAtTime(0, tEnd);
-        } else {
-          gain.gain.setValueAtTime(0, tStart);
-          gain.gain.linearRampToValueAtTime(peak, tStart + Math.max(0.001, segRise));
-          gain.gain.setValueAtTime(peak, Math.max(tStart + 0.001, tEnd - Math.max(0.001, segRise)));
-          gain.gain.linearRampToValueAtTime(0, tEnd);
-        }
-      } catch (_err) {
+      for (var i = 0; i < schedule.elements.length; i += 1) {
+        var el = schedule.elements[i];
+        var tStart = startAt + el.start;
+        var tEnd = startAt + el.end;
+        var elDur = tEnd - tStart;
+        var segRise = Math.max(0.001, Math.min(rise, elDur * 0.4));
+        var tAttackEnd = tStart + segRise;
+        var tDecayStart = Math.max(tAttackEnd, tEnd - segRise);
+        var segDecay = Math.max(0.001, tEnd - tDecayStart);
+
+        // Piecewise raised-cosine envelope using linear ramps (avoids WebKit setValueCurveAtTime overlap crash)
         gain.gain.setValueAtTime(0, tStart);
-        gain.gain.linearRampToValueAtTime(peak, tStart + Math.max(0.001, segRise));
-        gain.gain.setValueAtTime(peak, Math.max(tStart + 0.001, tEnd - Math.max(0.001, segRise)));
+        gain.gain.linearRampToValueAtTime(peak * 0.1464, tStart + segRise * 0.25);
+        gain.gain.linearRampToValueAtTime(peak * 0.5, tStart + segRise * 0.5);
+        gain.gain.linearRampToValueAtTime(peak * 0.8536, tStart + segRise * 0.75);
+        gain.gain.linearRampToValueAtTime(peak, tAttackEnd);
+        gain.gain.setValueAtTime(peak, tDecayStart);
+        gain.gain.linearRampToValueAtTime(peak * 0.8536, tDecayStart + segDecay * 0.25);
+        gain.gain.linearRampToValueAtTime(peak * 0.5, tDecayStart + segDecay * 0.5);
+        gain.gain.linearRampToValueAtTime(peak * 0.1464, tDecayStart + segDecay * 0.75);
         gain.gain.linearRampToValueAtTime(0, tEnd);
       }
+
+      var stopAt = startAt + schedule.totalDuration + 0.02;
+      self.activeOscs = [osc];
+      self.activeGain = gain;
+
+      osc.start(startAt);
+      osc.stop(stopAt);
+
+      self.endTimer = setTimeout(function () {
+        self.endTimer = null;
+        if (self.activeOscs[0] === osc) {
+          self.activeOscs = [];
+          self.activeGain = null;
+        }
+        if (typeof onEnded === 'function') {
+          onEnded();
+        }
+      }, totalMs);
     }
 
-    var stopAt = startAt + schedule.totalDuration + 0.02;
-    this.activeOscs = [osc];
-    this.activeGain = gain;
-
-    osc.start(startAt);
-    osc.stop(stopAt);
-
-    var self = this;
-    this.endTimer = setTimeout(function () {
-      self.endTimer = null;
-      if (self.activeOscs[0] === osc) {
-        self.activeOscs = [];
-        self.activeGain = null;
+    if (ctx.state !== 'running' && typeof ctx.resume === 'function') {
+      try {
+        var resumeRes = ctx.resume();
+        if (resumeRes && typeof resumeRes.then === 'function') {
+          resumeRes.then(startNodes, startNodes);
+        } else {
+          startNodes();
+        }
+      } catch (_err) {
+        startNodes();
       }
-      if (typeof onEnded === 'function') {
-        onEnded();
-      }
-    }, totalMs);
+    } else {
+      startNodes();
+    }
 
     return { totalDurationMs: totalMs, audioDurationMs: audioDurationMs, startDelayMs: startDelayMs };
   };
@@ -275,59 +332,73 @@
     var totalMs = 140;
 
     this.stop();
+    var gen = this.playGen;
 
     var ctx = this.ensureContext();
     if (!ctx) {
       return { totalDurationMs: totalMs };
     }
 
-    if (ctx.state === 'suspended' && typeof ctx.resume === 'function') {
-      try {
-        ctx.resume();
-      } catch (_err) {
-        // Ignore resume failure
-      }
+    var self = this;
+
+    function startBuzz() {
+      if (self.playGen !== gen) return;
+
+      var now = ctx.currentTime;
+      var tStart = now + leadIn;
+      var tEnd = tStart + dur;
+      var osc1 = ctx.createOscillator();
+      var osc2 = ctx.createOscillator();
+      var gain = ctx.createGain();
+
+      // Crisp flat-pitch triangle tritone dyad (C4 + F#4)
+      osc1.type = 'triangle';
+      osc1.frequency.setValueAtTime(262, now);
+      osc2.type = 'triangle';
+      osc2.frequency.setValueAtTime(370, now);
+
+      var peak = volume * 0.28;
+      gain.gain.setValueAtTime(0, now);
+      gain.gain.setValueAtTime(0, tStart);
+      gain.gain.linearRampToValueAtTime(peak, tStart + 0.004);
+      gain.gain.setValueAtTime(peak, tStart + 0.114);
+      gain.gain.linearRampToValueAtTime(0, tEnd);
+
+      osc1.connect(gain);
+      osc2.connect(gain);
+      gain.connect(ctx.destination);
+
+      self.activeOscs = [osc1, osc2];
+      self.activeGain = gain;
+
+      osc1.start(tStart);
+      osc2.start(tStart);
+      osc1.stop(tStart + 0.145);
+      osc2.stop(tStart + 0.145);
+
+      self.endTimer = setTimeout(function () {
+        self.endTimer = null;
+        if (self.activeOscs[0] === osc1) {
+          self.activeOscs = [];
+          self.activeGain = null;
+        }
+      }, totalMs);
     }
 
-    var tStart = ctx.currentTime + leadIn;
-    var tEnd = tStart + dur;
-    var osc1 = ctx.createOscillator();
-    var osc2 = ctx.createOscillator();
-    var gain = ctx.createGain();
-
-    // Crisp flat-pitch triangle tritone dyad (C4 + F#4)
-    osc1.type = 'triangle';
-    osc1.frequency.setValueAtTime(262, tStart);
-    osc2.type = 'triangle';
-    osc2.frequency.setValueAtTime(370, tStart);
-
-    var peak = volume * 0.28;
-    gain.gain.setValueAtTime(0, ctx.currentTime);
-    gain.gain.setValueAtTime(0, tStart);
-    gain.gain.linearRampToValueAtTime(peak, tStart + 0.004);
-    gain.gain.setValueAtTime(peak, tStart + 0.114);
-    gain.gain.linearRampToValueAtTime(0, tEnd);
-
-    osc1.connect(gain);
-    osc2.connect(gain);
-    gain.connect(ctx.destination);
-
-    this.activeOscs = [osc1, osc2];
-    this.activeGain = gain;
-
-    osc1.start(tStart);
-    osc2.start(tStart);
-    osc1.stop(tStart + 0.145);
-    osc2.stop(tStart + 0.145);
-
-    var self = this;
-    this.endTimer = setTimeout(function () {
-      self.endTimer = null;
-      if (self.activeOscs[0] === osc1) {
-        self.activeOscs = [];
-        self.activeGain = null;
+    if (ctx.state !== 'running' && typeof ctx.resume === 'function') {
+      try {
+        var resumeRes = ctx.resume();
+        if (resumeRes && typeof resumeRes.then === 'function') {
+          resumeRes.then(startBuzz, startBuzz);
+        } else {
+          startBuzz();
+        }
+      } catch (_err) {
+        startBuzz();
       }
-    }, totalMs);
+    } else {
+      startBuzz();
+    }
 
     return { totalDurationMs: totalMs };
   };
