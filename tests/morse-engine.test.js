@@ -448,3 +448,58 @@ test('playCharacter avoids setValueCurveAtTime, waits for async resume, invokes 
     globalThis.AudioContext = prevAudioCtx;
   }
 });
+
+test('formatElapsedTime formats invalid, sub-second, MM:SS, and H:MM:SS values cleanly', () => {
+  assert.equal(engine.formatElapsedTime(undefined), '00:00');
+  assert.equal(engine.formatElapsedTime(NaN), '00:00');
+  assert.equal(engine.formatElapsedTime(-5000), '00:00');
+  assert.equal(engine.formatElapsedTime(0), '00:00');
+  assert.equal(engine.formatElapsedTime(999), '00:00');
+  assert.equal(engine.formatElapsedTime(1000), '00:01');
+  assert.equal(engine.formatElapsedTime(59999), '00:59');
+  assert.equal(engine.formatElapsedTime(60000), '01:00');
+  assert.equal(engine.formatElapsedTime(605000), '10:05');
+  assert.equal(engine.formatElapsedTime(3599999), '59:59');
+  assert.equal(engine.formatElapsedTime(3600000), '1:00:00');
+  assert.equal(engine.formatElapsedTime(3661000), '1:01:01');
+  assert.equal(engine.formatElapsedTime(36000000), '10:00:00');
+});
+
+test('session timer lifecycle handles start, double-start, pause, resume, clock skew, and reset', () => {
+  const timer = engine.createSessionTimer();
+  assert.deepEqual(timer, { elapsedMs: 0, startedAt: null });
+  assert.equal(engine.getSessionElapsedMs(timer, 1000), 0);
+
+  engine.startSessionTimer(timer, 1000);
+  assert.equal(timer.startedAt, 1000);
+  assert.equal(engine.getSessionElapsedMs(timer, 3500), 2500);
+
+  // Double-start is a no-op and preserves original startedAt
+  engine.startSessionTimer(timer, 2000);
+  assert.equal(timer.startedAt, 1000);
+  assert.equal(engine.getSessionElapsedMs(timer, 3500), 2500);
+
+  // Negative clock skew never subtracts elapsed time
+  assert.equal(engine.getSessionElapsedMs(timer, 500), 0);
+
+  // Pause freezes elapsed time and double-pause is a no-op
+  engine.pauseSessionTimer(timer, 4000);
+  assert.deepEqual(timer, { elapsedMs: 3000, startedAt: null });
+  assert.equal(engine.getSessionElapsedMs(timer, 9000), 3000);
+  engine.pauseSessionTimer(timer, 10000);
+  assert.deepEqual(timer, { elapsedMs: 3000, startedAt: null });
+
+  // Resume accumulates seamlessly
+  engine.startSessionTimer(timer, 10000);
+  assert.equal(engine.getSessionElapsedMs(timer, 12500), 5500);
+
+  // Clock skew on pause never subtracts elapsed time
+  engine.pauseSessionTimer(timer, 9000);
+  assert.deepEqual(timer, { elapsedMs: 3000, startedAt: null });
+
+  // Reset clears elapsedMs and startedAt
+  engine.startSessionTimer(timer, 15000);
+  engine.resetSessionTimer(timer);
+  assert.deepEqual(timer, { elapsedMs: 0, startedAt: null });
+  assert.equal(engine.getSessionElapsedMs(timer, 20000), 0);
+});

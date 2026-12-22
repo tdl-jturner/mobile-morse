@@ -347,11 +347,12 @@ body {
 /* Metrics strip */
 .metrics-strip {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(12, minmax(0, 1fr));
   gap: 8px;
 }
 
 .metric-card {
+  grid-column: span 3;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -362,12 +363,12 @@ body {
   min-width: 0;
 }
 
+.metric-card-time {
+  grid-column: span 5;
+}
+
 .metric-card-wide {
-  grid-column: 1 / -1;
-  flex-direction: row;
-  align-items: center;
-  justify-content: space-between;
-  padding: 6px 12px;
+  grid-column: span 7;
 }
 
 .metric-label {
@@ -385,6 +386,14 @@ body {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.session-timer-val {
+  font-variant-numeric: tabular-nums;
+}
+
+.session-timer-val.is-running {
+  color: var(--cyan);
 }
 
 /* Drill Stage */
@@ -407,6 +416,8 @@ body {
 
 .status-row-spread {
   justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 10px;
 }
 
 .status-left {
@@ -415,11 +426,38 @@ body {
   gap: 8px;
 }
 
+.status-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
 .progress-readout {
   font-family: var(--font-mono);
   font-size: 0.84rem;
   font-weight: 700;
   color: var(--text);
+}
+
+.session-timer {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 2px 8px;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.session-timer.is-running {
+  color: var(--cyan);
+  border-color: rgba(56, 189, 248, 0.45);
+  background: var(--cyan-soft);
 }
 
 .signal-lamp {
@@ -1247,15 +1285,13 @@ input[type="range"] {
 
 @media (min-width: 640px) {
   .metrics-strip {
-    grid-template-columns: repeat(4, minmax(0, 1fr)) 1.6fr;
+    grid-template-columns: repeat(5, minmax(0, 1fr)) 1.9fr;
   }
 
+  .metric-card,
+  .metric-card-time,
   .metric-card-wide {
     grid-column: auto;
-    flex-direction: column;
-    align-items: flex-start;
-    justify-content: flex-start;
-    padding: 7px 10px;
   }
 
   .feedback-main {

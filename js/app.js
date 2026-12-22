@@ -15,6 +15,8 @@
 
   var activeView = 'practice';
   var isRunning = false; // Single Character active state
+  var machineTimer = engine.createSessionTimer();
+  var sessionTickInterval = null;
   var nextTimer = null;
   var replayTimer = null;
   var soundEndPerf = 0;
@@ -30,7 +32,8 @@
       audioEnded: false,
       typedEarly: false,
       lastItem: null,
-      nextTimer: null
+      nextTimer: null,
+      timer: engine.createSessionTimer()
     };
   }
 
@@ -70,6 +73,7 @@
     statIcrRate: document.getElementById('stat-icr-rate'),
     statAccuracy: document.getElementById('stat-accuracy'),
     statStreak: document.getElementById('stat-streak'),
+    statSessionTime: document.getElementById('stat-session-time'),
     statConfig: document.getElementById('stat-config'),
     signalLamp: document.getElementById('signal-lamp'),
     statusText: document.getElementById('status-text'),
@@ -90,6 +94,7 @@
     cgLamp: document.getElementById('cg-lamp'),
     cgStatus: document.getElementById('cg-status'),
     cgProgress: document.getElementById('cg-progress'),
+    cgTimer: document.getElementById('cg-timer'),
     cgFeedback: document.getElementById('cg-feedback'),
     cgFeedbackMain: document.getElementById('cg-feedback-main'),
     cgFeedbackSub: document.getElementById('cg-feedback-sub'),
@@ -107,6 +112,7 @@
     wordLamp: document.getElementById('word-lamp'),
     wordStatus: document.getElementById('word-status'),
     wordProgress: document.getElementById('word-progress'),
+    wordTimer: document.getElementById('word-timer'),
     wordFeedback: document.getElementById('word-feedback'),
     wordFeedbackMain: document.getElementById('word-feedback-main'),
     wordFeedbackSub: document.getElementById('word-feedback-sub'),
@@ -120,6 +126,7 @@
     callLamp: document.getElementById('call-lamp'),
     callStatus: document.getElementById('call-status'),
     callProgress: document.getElementById('call-progress'),
+    callTimer: document.getElementById('call-timer'),
     callFeedback: document.getElementById('call-feedback'),
     callFeedbackMain: document.getElementById('call-feedback-main'),
     callFeedbackSub: document.getElementById('call-feedback-sub'),
@@ -174,6 +181,7 @@
       lampEl: el.cgLamp,
       statusEl: el.cgStatus,
       progressEl: el.cgProgress,
+      timerEl: el.cgTimer,
       feedbackEl: el.cgFeedback,
       mainEl: el.cgFeedbackMain,
       subEl: el.cgFeedbackSub,
@@ -197,6 +205,7 @@
       lampEl: el.wordLamp,
       statusEl: el.wordStatus,
       progressEl: el.wordProgress,
+      timerEl: el.wordTimer,
       feedbackEl: el.wordFeedback,
       mainEl: el.wordFeedbackMain,
       subEl: el.wordFeedbackSub,
@@ -221,6 +230,7 @@
       lampEl: el.callLamp,
       statusEl: el.callStatus,
       progressEl: el.callProgress,
+      timerEl: el.callTimer,
       feedbackEl: el.callFeedback,
       mainEl: el.callFeedbackMain,
       subEl: el.callFeedbackSub,
@@ -293,13 +303,52 @@
     }
   }
 
+  function updateMachineTimerUI() {
+    el.statSessionTime.textContent = engine.formatElapsedTime(engine.getSessionElapsedMs(machineTimer));
+    el.statSessionTime.classList.toggle('is-running', machineTimer.startedAt !== null);
+  }
+
+  function updateModeTimerUI(key) {
+    var cfg = ITEM_MODES[key];
+    cfg.timerEl.textContent = engine.formatElapsedTime(engine.getSessionElapsedMs(cfg.session.timer));
+    cfg.timerEl.classList.toggle('is-running', cfg.session.timer.startedAt !== null);
+  }
+
+  function updateAllSessionTimersUI() {
+    updateMachineTimerUI();
+    for (var i = 0; i < ITEM_MODE_KEYS.length; i += 1) {
+      updateModeTimerUI(ITEM_MODE_KEYS[i]);
+    }
+  }
+
+  function hasRunningSessionTimer() {
+    if (machineTimer.startedAt !== null) return true;
+    for (var i = 0; i < ITEM_MODE_KEYS.length; i += 1) {
+      if (ITEM_MODES[ITEM_MODE_KEYS[i]].session.timer.startedAt !== null) return true;
+    }
+    return false;
+  }
+
+  function syncSessionTimerTick() {
+    if (hasRunningSessionTimer()) {
+      if (sessionTickInterval === null) {
+        sessionTickInterval = setInterval(updateAllSessionTimersUI, 250);
+      }
+    } else if (sessionTickInterval !== null) {
+      clearInterval(sessionTickInterval);
+      sessionTickInterval = null;
+    }
+  }
+
   function stopAllModes() {
     isRunning = false;
+    engine.pauseSessionTimer(machineTimer);
     clearMachineTimers();
     for (var i = 0; i < ITEM_MODE_KEYS.length; i += 1) {
       var key = ITEM_MODE_KEYS[i];
       var cfg = ITEM_MODES[key];
       cfg.session.active = false;
+      engine.pauseSessionTimer(cfg.session.timer);
       clearItemTimer(cfg.session);
       cfg.lampEl.classList.remove('is-sending');
       updateModeControls(key);
@@ -307,6 +356,8 @@
     synth.stop();
     el.signalLamp.classList.remove('is-sending');
     updateControlButtons();
+    updateAllSessionTimersUI();
+    syncSessionTimerTick();
   }
 
   // ===== Unified Speed Bar =====
@@ -523,6 +574,9 @@
     stopAllModes();
     synth.unlock();
     isRunning = true;
+    engine.startSessionTimer(machineTimer);
+    updateMachineTimerUI();
+    syncSessionTimerTick();
     updateControlButtons();
     focusNoScroll(el.keyInput);
     if (state.currentChar) {
@@ -536,6 +590,9 @@
 
   function pauseMachine() {
     isRunning = false;
+    engine.pauseSessionTimer(machineTimer);
+    updateMachineTimerUI();
+    syncSessionTimerTick();
     clearMachineTimers();
     synth.stop();
     el.signalLamp.classList.remove('is-sending');
@@ -711,6 +768,9 @@
     var next = cfg.generateNext(session);
     if (!next && cfg.emptyMessage) {
       session.active = false;
+      engine.resetSessionTimer(session.timer);
+      updateModeTimerUI(key);
+      syncSessionTimerTick();
       updateModeControls(key);
       setBoxFeedback(cfg.feedbackEl, cfg.mainEl, cfg.subEl, cfg.statusEl, 'miss', cfg.emptyMessage.main, cfg.emptyMessage.sub, cfg.emptyMessage.status);
       return;
@@ -735,6 +795,9 @@
     synth.unlock();
     cfg.session = createItemSession();
     cfg.session.active = true;
+    engine.startSessionTimer(cfg.session.timer);
+    updateModeTimerUI(key);
+    syncSessionTimerTick();
     cfg.bumpBtn.hidden = true;
     updateModeProgress(key);
     nextModePrompt(key);
@@ -781,6 +844,9 @@
 
     if (session.count >= settings.sessionLength) {
       session.active = false;
+      engine.pauseSessionTimer(session.timer);
+      updateModeTimerUI(key);
+      syncSessionTimerTick();
       var pass = session.totalChars > 0 && ((session.totalChars - session.errorChars) / session.totalChars) >= 0.9;
       cfg.bumpBtn.hidden = !(pass && (settings.effectiveWpm < settings.wpm || settings.wpm < 45));
       cfg.statusEl.textContent = pass ? 'Round Passed!' : 'Round Complete';
@@ -1317,6 +1383,9 @@
       settings = res.settings;
       state = res.progress;
       stopAllModes();
+      engine.resetSessionTimer(machineTimer);
+      updateMachineTimerUI();
+      syncSessionTimerTick();
       syncSettingsUI();
       if (activeView === 'stats') renderStats();
       persist();
@@ -1331,6 +1400,9 @@
       : true;
     if (!ok) return;
     engine.resetProgress(state);
+    engine.resetSessionTimer(machineTimer);
+    updateMachineTimerUI();
+    syncSessionTimerTick();
     updateRtMeter(null);
     updateMetrics();
     if (activeView === 'stats') renderStats();
@@ -1418,6 +1490,7 @@
   // Initial render
   syncSettingsUI();
   updateControlButtons();
+  updateAllSessionTimersUI();
   for (var initIdx = 0; initIdx < ITEM_MODE_KEYS.length; initIdx += 1) {
     updateModeControls(ITEM_MODE_KEYS[initIdx]);
   }

@@ -97,6 +97,10 @@
               <span class="metric-label">Streak</span>
               <span id="stat-streak" class="metric-value">0</span>
             </div>
+            <div class="metric-card metric-card-time">
+              <span class="metric-label">Session</span>
+              <span id="stat-session-time" class="metric-value session-timer-val">00:00</span>
+            </div>
             <div class="metric-card metric-card-wide">
               <span class="metric-label">Target</span>
               <span id="stat-config" class="metric-value">≤800ms (15 WPM)</span>
@@ -184,7 +188,10 @@
               <span id="cg-lamp" class="signal-lamp" aria-hidden="true"></span>
               <span id="cg-status" class="status-text">Ready</span>
             </div>
-            <span id="cg-progress" class="progress-readout">Group 0 / 25 · —</span>
+            <div class="status-right">
+              <span id="cg-progress" class="progress-readout">Group 0 / 25 · —</span>
+              <span id="cg-timer" class="session-timer" aria-label="Session elapsed time">00:00</span>
+            </div>
           </div>
 
           <div id="cg-feedback" class="feedback-display feedback-idle">
@@ -266,7 +273,10 @@
               <span id="word-lamp" class="signal-lamp" aria-hidden="true"></span>
               <span id="word-status" class="status-text">Ready</span>
             </div>
-            <span id="word-progress" class="progress-readout">Word 0 / 25 · —</span>
+            <div class="status-right">
+              <span id="word-progress" class="progress-readout">Word 0 / 25 · —</span>
+              <span id="word-timer" class="session-timer" aria-label="Session elapsed time">00:00</span>
+            </div>
           </div>
 
           <div id="word-feedback" class="feedback-display feedback-idle">
@@ -319,7 +329,10 @@
               <span id="call-lamp" class="signal-lamp" aria-hidden="true"></span>
               <span id="call-status" class="status-text">Ready</span>
             </div>
-            <span id="call-progress" class="progress-readout">Call 0 / 25 · —</span>
+            <div class="status-right">
+              <span id="call-progress" class="progress-readout">Call 0 / 25 · —</span>
+              <span id="call-timer" class="session-timer" aria-label="Session elapsed time">00:00</span>
+            </div>
           </div>
 
           <div id="call-feedback" class="feedback-display feedback-idle">

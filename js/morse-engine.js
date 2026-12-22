@@ -475,6 +475,60 @@
     return state;
   }
 
+  function createSessionTimer() {
+    return {
+      elapsedMs: 0,
+      startedAt: null
+    };
+  }
+
+  function startSessionTimer(timer, nowMs) {
+    if (!timer || timer.startedAt !== null) return timer;
+    timer.startedAt = (typeof nowMs === 'number' && isFinite(nowMs)) ? nowMs : Date.now();
+    return timer;
+  }
+
+  function pauseSessionTimer(timer, nowMs) {
+    if (!timer || timer.startedAt === null) return timer;
+    var now = (typeof nowMs === 'number' && isFinite(nowMs)) ? nowMs : Date.now();
+    timer.elapsedMs += Math.max(0, now - timer.startedAt);
+    timer.startedAt = null;
+    return timer;
+  }
+
+  function resetSessionTimer(timer) {
+    if (!timer) return createSessionTimer();
+    timer.elapsedMs = 0;
+    timer.startedAt = null;
+    return timer;
+  }
+
+  function getSessionElapsedMs(timer, nowMs) {
+    if (!timer) return 0;
+    var total = (typeof timer.elapsedMs === 'number' && isFinite(timer.elapsedMs) && timer.elapsedMs > 0)
+      ? timer.elapsedMs
+      : 0;
+    if (timer.startedAt !== null && typeof timer.startedAt === 'number' && isFinite(timer.startedAt)) {
+      var now = (typeof nowMs === 'number' && isFinite(nowMs)) ? nowMs : Date.now();
+      total += Math.max(0, now - timer.startedAt);
+    }
+    return total;
+  }
+
+  function formatElapsedTime(ms) {
+    var safeMs = (typeof ms === 'number' && isFinite(ms) && ms > 0) ? ms : 0;
+    var totalSeconds = Math.floor(safeMs / 1000);
+    var hours = Math.floor(totalSeconds / 3600);
+    var minutes = Math.floor((totalSeconds % 3600) / 60);
+    var seconds = totalSeconds % 60;
+    var mm = (minutes < 10 ? '0' : '') + minutes;
+    var ss = (seconds < 10 ? '0' : '') + seconds;
+    if (hours > 0) {
+      return hours + ':' + mm + ':' + ss;
+    }
+    return mm + ':' + ss;
+  }
+
   const api = {
     MIN_ACC_SCORE: MIN_ACC_SCORE,
     MAX_ACC_SCORE: MAX_ACC_SCORE,
@@ -489,6 +543,12 @@
     computeSelectionWeight: computeSelectionWeight,
     createCharStat: createCharStat,
     createSessionStats: createSessionStats,
+    createSessionTimer: createSessionTimer,
+    startSessionTimer: startSessionTimer,
+    pauseSessionTimer: pauseSessionTimer,
+    resetSessionTimer: resetSessionTimer,
+    getSessionElapsedMs: getSessionElapsedMs,
+    formatElapsedTime: formatElapsedTime,
     createDefaultState: createDefaultState,
     setActiveChars: setActiveChars,
     recordGradedChar: recordGradedChar,
