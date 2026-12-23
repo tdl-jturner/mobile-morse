@@ -13,7 +13,7 @@
   const RT_WINDOW_SIZE = 10;
   const DEFAULT_EFFECTIVE_WPM = 15;
   const DEFAULT_ICR_TARGET_MS = 800;
-  const SESSION_LOG_PAGE_SIZE = 10;
+  const SESSION_LOG_DAYS = 7;
   const MAX_SESSION_LOG_ENTRIES = 500;
   const VALID_SESSION_MODES = ['machine', 'groups', 'words', 'callsigns'];
 
@@ -589,24 +589,91 @@
     return entryRef;
   }
 
-  function paginateSessionLog(entries, page, pageSize) {
+  function getLocalDayKey(ms) {
+    if (typeof ms !== 'number' || !isFinite(ms) || ms <= 0) return null;
+    var d = new Date(ms);
+    if (isNaN(d.getTime())) return null;
+    var y = d.getFullYear();
+    var m = d.getMonth() + 1;
+    var day = d.getDate();
+    return y + '-' + (m < 10 ? '0' : '') + m + '-' + (day < 10 ? '0' : '') + day;
+  }
+
+  function groupSessionLogByDay(entries, options) {
     var list = Array.isArray(entries) ? entries : [];
-    var size = (typeof pageSize === 'number' && isFinite(pageSize) && pageSize >= 1)
-      ? Math.floor(pageSize)
-      : SESSION_LOG_PAGE_SIZE;
-    var totalItems = list.length;
-    var totalPages = Math.max(1, Math.ceil(totalItems / size));
-    var reqPage = (typeof page === 'number' && isFinite(page)) ? Math.floor(page) : 1;
-    var currentPage = Math.max(1, Math.min(totalPages, reqPage));
-    var start = (currentPage - 1) * size;
+    var opts = options || {};
+    var days = (typeof opts.days === 'number' && isFinite(opts.days) && opts.days >= 1)
+      ? Math.floor(opts.days)
+      : SESSION_LOG_DAYS;
+    var nowMs = (typeof opts.nowMs === 'number' && isFinite(opts.nowMs)) ? opts.nowMs : Date.now();
+    var now = new Date(nowMs);
+    var cutoffMs = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (days - 1)).getTime();
+    var endOfTodayMs = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime();
+
+    var byKey = Object.create(null);
+    var totalSessions = 0;
+    var totalDurationMs = 0;
+
+    for (var i = 0; i < list.length; i += 1) {
+      var entry = list[i];
+      if (!entry || typeof entry !== 'object') continue;
+      if (typeof entry.endedAt !== 'number' || !isFinite(entry.endedAt) || entry.endedAt <= 0) continue;
+      if (entry.endedAt < cutoffMs || entry.endedAt >= endOfTodayMs) continue;
+      var key = getLocalDayKey(entry.endedAt);
+      if (!key) continue;
+
+      if (!byKey[key]) {
+        var ed = new Date(entry.endedAt);
+        byKey[key] = {
+          dayKey: key,
+          dayStartMs: new Date(ed.getFullYear(), ed.getMonth(), ed.getDate()).getTime(),
+          entries: [],
+          sessionCount: 0,
+          totalDurationMs: 0,
+          weightedAccSum: 0,
+          unweightedAccSum: 0
+        };
+      }
+
+      var bucket = byKey[key];
+      var dur = (typeof entry.durationMs === 'number' && isFinite(entry.durationMs) && entry.durationMs > 0)
+        ? entry.durationMs
+        : 0;
+      var acc = (typeof entry.accuracyPct === 'number' && isFinite(entry.accuracyPct))
+        ? Math.max(0, Math.min(100, entry.accuracyPct))
+        : 0;
+
+      bucket.entries.push(entry);
+      bucket.sessionCount += 1;
+      bucket.totalDurationMs += dur;
+      bucket.weightedAccSum += acc * dur;
+      bucket.unweightedAccSum += acc;
+
+      totalSessions += 1;
+      totalDurationMs += dur;
+    }
+
+    var groups = Object.keys(byKey).sort().reverse().map(function (key) {
+      var b = byKey[key];
+      b.entries.sort(function (a, c) { return c.endedAt - a.endedAt; });
+      var avgAcc = b.totalDurationMs > 0
+        ? Math.round(b.weightedAccSum / b.totalDurationMs)
+        : Math.round(b.unweightedAccSum / b.sessionCount);
+      return {
+        dayKey: b.dayKey,
+        dayStartMs: b.dayStartMs,
+        entries: b.entries,
+        sessionCount: b.sessionCount,
+        totalDurationMs: b.totalDurationMs,
+        accuracyPct: Math.max(0, Math.min(100, avgAcc))
+      };
+    });
+
     return {
-      items: list.slice(start, start + size),
-      page: currentPage,
-      pageSize: size,
-      totalItems: totalItems,
-      totalPages: totalPages,
-      hasPrev: currentPage > 1,
-      hasNext: currentPage < totalPages
+      days: groups,
+      totalSessions: totalSessions,
+      totalDurationMs: totalDurationMs,
+      windowDays: days
     };
   }
 
@@ -619,7 +686,7 @@
     RT_WINDOW_SIZE: RT_WINDOW_SIZE,
     DEFAULT_EFFECTIVE_WPM: DEFAULT_EFFECTIVE_WPM,
     DEFAULT_ICR_TARGET_MS: DEFAULT_ICR_TARGET_MS,
-    SESSION_LOG_PAGE_SIZE: SESSION_LOG_PAGE_SIZE,
+    SESSION_LOG_DAYS: SESSION_LOG_DAYS,
     MAX_SESSION_LOG_ENTRIES: MAX_SESSION_LOG_ENTRIES,
     computeIcrTargetMs: computeIcrTargetMs,
     computeRollingAvg: computeRollingAvg,
@@ -635,7 +702,8 @@
     normalizeSessionLogEntry: normalizeSessionLogEntry,
     recordSessionLogEntry: recordSessionLogEntry,
     updateSessionLogEntry: updateSessionLogEntry,
-    paginateSessionLog: paginateSessionLog,
+    getLocalDayKey: getLocalDayKey,
+    groupSessionLogByDay: groupSessionLogByDay,
     createDefaultState: createDefaultState,
     setActiveChars: setActiveChars,
     recordGradedChar: recordGradedChar,

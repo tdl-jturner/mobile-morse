@@ -18,7 +18,6 @@
   var machineTimer = engine.createSessionTimer();
   var activeMachineLogEntry = null;
   var lastLoggedMachineAttempts = 0;
-  var sessionLogPage = 1;
   var MODE_LABELS = {
     machine: 'Single Character',
     groups: 'Code Groups',
@@ -142,10 +141,6 @@
     statsAllList: document.getElementById('stats-all-list'),
     sessionLogMeta: document.getElementById('session-log-meta'),
     sessionLogList: document.getElementById('session-log-list'),
-    sessionLogPager: document.getElementById('session-log-pager'),
-    btnLogPrev: document.getElementById('btn-log-prev'),
-    sessionLogPageInfo: document.getElementById('session-log-page-info'),
-    btnLogNext: document.getElementById('btn-log-next'),
     // Settings Modal
     settingsModal: document.getElementById('settings-modal'),
     btnCloseSettings: document.getElementById('btn-close-settings'),
@@ -493,7 +488,6 @@
     el.tabStats.classList.toggle('is-active', isStats);
     el.tabStats.setAttribute('aria-selected', isStats ? 'true' : 'false');
     if (isStats) {
-      sessionLogPage = 1;
       renderStats();
     }
   }
@@ -1073,14 +1067,12 @@
     renderSessionLog();
   }
 
-  function formatSessionTimestamp(ts) {
+  function formatSessionTimeOfDay(ts) {
     if (!ts || typeof ts !== 'number' || !isFinite(ts) || ts <= 0) return '';
     try {
       var d = new Date(ts);
       if (isNaN(d.getTime())) return '';
-      return d.toLocaleString(undefined, {
-        month: 'short',
-        day: 'numeric',
+      return d.toLocaleTimeString(undefined, {
         hour: 'numeric',
         minute: '2-digit'
       });
@@ -1089,79 +1081,150 @@
     }
   }
 
+  function formatDayLabel(dayStartMs, nowMs) {
+    var now = new Date(nowMs);
+    var todayKey = engine.getLocalDayKey(nowMs);
+    var yesterdayKey = engine.getLocalDayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1).getTime());
+    var dayKey = engine.getLocalDayKey(dayStartMs);
+    if (dayKey && dayKey === todayKey) return 'Today';
+    if (dayKey && dayKey === yesterdayKey) return 'Yesterday';
+    try {
+      return new Date(dayStartMs).toLocaleDateString(undefined, {
+        weekday: 'short',
+        month: 'short',
+        day: 'numeric'
+      });
+    } catch (_e) {
+      return dayKey || '';
+    }
+  }
+
   function sessionAccClass(pct) {
     return pct >= 90 ? 'is-fast' : (pct >= 75 ? 'is-slow' : 'is-weak');
   }
 
   function renderSessionLog() {
-    var pageData = engine.paginateSessionLog(state.sessionLog, sessionLogPage, engine.SESSION_LOG_PAGE_SIZE);
-    sessionLogPage = pageData.page;
-    el.sessionLogMeta.textContent = pageData.totalItems + ' session' + (pageData.totalItems === 1 ? '' : 's');
+    var nowMs = Date.now();
+    var grouped = engine.groupSessionLogByDay(state.sessionLog, {
+      days: engine.SESSION_LOG_DAYS,
+      nowMs: nowMs
+    });
+
+    if (grouped.totalSessions === 0) {
+      el.sessionLogMeta.textContent = 'Last ' + grouped.windowDays + ' days';
+    } else {
+      el.sessionLogMeta.textContent = 'Last ' + grouped.windowDays + ' days · ' +
+        grouped.totalSessions + ' session' + (grouped.totalSessions === 1 ? '' : 's') +
+        ' · ' + engine.formatElapsedTime(grouped.totalDurationMs);
+    }
+
     el.sessionLogList.innerHTML = '';
 
-    if (pageData.totalItems === 0) {
+    if (grouped.days.length === 0) {
       var empty = document.createElement('div');
       empty.className = 'rank-empty';
-      empty.textContent = 'Complete a practice session to log your history.';
+      empty.textContent = (!state.sessionLog || state.sessionLog.length === 0)
+        ? 'Complete a practice session to log your history.'
+        : 'No practice sessions in the past ' + grouped.windowDays + ' days.';
       el.sessionLogList.appendChild(empty);
-      el.sessionLogPager.hidden = true;
       return;
     }
 
     var frag = document.createDocumentFragment();
-    var header = document.createElement('div');
-    header.className = 'session-log-header';
-    var hMode = document.createElement('span');
-    hMode.textContent = 'Mode';
-    var hTime = document.createElement('span');
-    hTime.className = 'session-log-col-right';
-    hTime.textContent = 'Time';
-    var hAcc = document.createElement('span');
-    hAcc.className = 'session-log-col-right';
-    hAcc.textContent = 'Accuracy';
-    header.appendChild(hMode);
-    header.appendChild(hTime);
-    header.appendChild(hAcc);
-    frag.appendChild(header);
+    for (var dIdx = 0; dIdx < grouped.days.length; dIdx += 1) {
+      var day = grouped.days[dIdx];
+      var details = document.createElement('details');
+      details.className = 'session-day';
+      if (dIdx === 0) details.open = true;
 
-    for (var i = 0; i < pageData.items.length; i += 1) {
-      var entry = pageData.items[i];
-      var row = document.createElement('div');
-      row.className = 'session-log-row';
+      var summary = document.createElement('summary');
+      summary.className = 'session-day-summary';
 
-      var modeWrap = document.createElement('div');
-      modeWrap.className = 'session-log-mode-wrap';
-      var modeLabel = document.createElement('span');
-      modeLabel.className = 'session-log-mode';
-      modeLabel.textContent = MODE_LABELS[entry.mode] || entry.mode;
-      modeWrap.appendChild(modeLabel);
-      var tsText = formatSessionTimestamp(entry.endedAt);
-      if (tsText) {
-        var dateEl = document.createElement('span');
-        dateEl.className = 'session-log-date';
-        dateEl.textContent = tsText;
-        modeWrap.appendChild(dateEl);
+      var chevron = document.createElement('span');
+      chevron.className = 'session-day-chevron';
+      chevron.setAttribute('aria-hidden', 'true');
+
+      var titleWrap = document.createElement('div');
+      titleWrap.className = 'session-day-title-wrap';
+      var dayLabel = document.createElement('span');
+      dayLabel.className = 'session-day-label';
+      dayLabel.textContent = formatDayLabel(day.dayStartMs, nowMs);
+      var dayCount = document.createElement('span');
+      dayCount.className = 'session-day-count';
+      dayCount.textContent = day.sessionCount + ' session' + (day.sessionCount === 1 ? '' : 's');
+      titleWrap.appendChild(dayLabel);
+      titleWrap.appendChild(dayCount);
+
+      var totalTimeEl = document.createElement('span');
+      totalTimeEl.className = 'session-day-total-time';
+      totalTimeEl.textContent = engine.formatElapsedTime(day.totalDurationMs);
+
+      var totalAccEl = document.createElement('span');
+      totalAccEl.className = 'rank-val session-log-acc ' + sessionAccClass(day.accuracyPct);
+      totalAccEl.textContent = day.accuracyPct + '%';
+
+      summary.appendChild(chevron);
+      summary.appendChild(titleWrap);
+      summary.appendChild(totalTimeEl);
+      summary.appendChild(totalAccEl);
+      details.appendChild(summary);
+
+      var body = document.createElement('div');
+      body.className = 'session-day-body';
+
+      var header = document.createElement('div');
+      header.className = 'session-log-header';
+      var hMode = document.createElement('span');
+      hMode.textContent = 'Mode';
+      var hTime = document.createElement('span');
+      hTime.className = 'session-log-col-right';
+      hTime.textContent = 'Time';
+      var hAcc = document.createElement('span');
+      hAcc.className = 'session-log-col-right';
+      hAcc.textContent = 'Accuracy';
+      header.appendChild(hMode);
+      header.appendChild(hTime);
+      header.appendChild(hAcc);
+      body.appendChild(header);
+
+      for (var i = 0; i < day.entries.length; i += 1) {
+        var entry = day.entries[i];
+        var row = document.createElement('div');
+        row.className = 'session-log-row';
+
+        var modeWrap = document.createElement('div');
+        modeWrap.className = 'session-log-mode-wrap';
+        var modeLabel = document.createElement('span');
+        modeLabel.className = 'session-log-mode';
+        modeLabel.textContent = MODE_LABELS[entry.mode] || entry.mode;
+        modeWrap.appendChild(modeLabel);
+        var tsText = formatSessionTimeOfDay(entry.endedAt);
+        if (tsText) {
+          var dateEl = document.createElement('span');
+          dateEl.className = 'session-log-date';
+          dateEl.textContent = tsText;
+          modeWrap.appendChild(dateEl);
+        }
+
+        var timeEl = document.createElement('span');
+        timeEl.className = 'session-log-time';
+        timeEl.textContent = engine.formatElapsedTime(entry.durationMs);
+
+        var accEl = document.createElement('span');
+        accEl.className = 'rank-val session-log-acc ' + sessionAccClass(entry.accuracyPct);
+        accEl.textContent = entry.accuracyPct + '%';
+
+        row.appendChild(modeWrap);
+        row.appendChild(timeEl);
+        row.appendChild(accEl);
+        body.appendChild(row);
       }
 
-      var timeEl = document.createElement('span');
-      timeEl.className = 'session-log-time';
-      timeEl.textContent = engine.formatElapsedTime(entry.durationMs);
-
-      var accEl = document.createElement('span');
-      accEl.className = 'rank-val session-log-acc ' + sessionAccClass(entry.accuracyPct);
-      accEl.textContent = entry.accuracyPct + '%';
-
-      row.appendChild(modeWrap);
-      row.appendChild(timeEl);
-      row.appendChild(accEl);
-      frag.appendChild(row);
+      details.appendChild(body);
+      frag.appendChild(details);
     }
 
     el.sessionLogList.appendChild(frag);
-    el.sessionLogPager.hidden = pageData.totalPages <= 1;
-    el.btnLogPrev.disabled = !pageData.hasPrev;
-    el.btnLogNext.disabled = !pageData.hasNext;
-    el.sessionLogPageInfo.textContent = 'Page ' + pageData.page + ' of ' + pageData.totalPages;
   }
 
   function auditionChar(ch) {
@@ -1348,16 +1411,6 @@
     if (!target) return;
     auditionChar(target.dataset.auditionChar);
   });
-  el.btnLogPrev.addEventListener('click', function () {
-    if (sessionLogPage > 1) {
-      sessionLogPage -= 1;
-      renderSessionLog();
-    }
-  });
-  el.btnLogNext.addEventListener('click', function () {
-    sessionLogPage += 1;
-    renderSessionLog();
-  });
 
   // Character set controls
   for (var p = 0; p < presetButtons.length; p += 1) {
@@ -1430,7 +1483,6 @@
       state = res.progress;
       activeMachineLogEntry = null;
       lastLoggedMachineAttempts = 0;
-      sessionLogPage = 1;
       engine.resetSessionTimer(machineTimer);
       updateMachineTimerUI();
       syncSessionTimerTick();
@@ -1450,7 +1502,6 @@
     engine.resetProgress(state);
     activeMachineLogEntry = null;
     lastLoggedMachineAttempts = 0;
-    sessionLogPage = 1;
     engine.resetSessionTimer(machineTimer);
     updateMachineTimerUI();
     syncSessionTimerTick();

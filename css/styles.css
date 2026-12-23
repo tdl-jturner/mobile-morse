@@ -993,20 +993,107 @@ kbd {
 .session-log-list {
   display: flex;
   flex-direction: column;
+  gap: 8px;
+}
+
+.session-day {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+  transition: border-color 0.14s ease;
+}
+
+.session-day[open] {
+  border-color: rgba(56, 189, 248, 0.35);
+}
+
+.session-day-summary {
+  list-style: none;
+  display: grid;
+  grid-template-columns: 14px 1fr minmax(56px, auto) minmax(48px, auto);
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  cursor: pointer;
+  user-select: none;
+  transition: background-color 0.14s ease;
+}
+
+.session-day-summary::-webkit-details-marker {
+  display: none;
+}
+
+.session-day-summary:hover,
+.session-day-summary:focus-visible {
+  background: var(--surface-elevated);
+  outline: none;
+}
+
+.session-day-chevron {
+  width: 7px;
+  height: 7px;
+  border-right: 2px solid var(--muted);
+  border-bottom: 2px solid var(--muted);
+  transform: rotate(-45deg);
+  transition: transform 0.14s ease, border-color 0.14s ease;
+  justify-self: center;
+}
+
+.session-day[open] .session-day-chevron {
+  transform: rotate(45deg);
+  border-color: var(--cyan);
+}
+
+.session-day-title-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.session-day-label {
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.session-day-count {
+  font-size: 0.7rem;
+  font-family: var(--font-mono);
+  color: var(--muted);
+}
+
+.session-day-total-time {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--text);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.session-day-body {
+  border-top: 1px solid var(--border);
+  padding: 8px 10px 10px;
+  display: flex;
+  flex-direction: column;
   gap: 6px;
+  background: rgba(255, 255, 255, 0.015);
 }
 
 .session-log-header,
 .session-log-row {
   display: grid;
-  grid-template-columns: 1fr minmax(56px, auto) minmax(56px, auto);
+  grid-template-columns: 1fr minmax(56px, auto) minmax(48px, auto);
   align-items: center;
   gap: 10px;
 }
 
 .session-log-header {
-  padding: 0 10px 2px;
-  font-size: 0.7rem;
+  padding: 0 8px 2px;
+  font-size: 0.68rem;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.06em;
@@ -1014,10 +1101,10 @@ kbd {
 }
 
 .session-log-row {
-  background: var(--bg);
+  background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 9px;
-  padding: 8px 10px;
+  border-radius: 8px;
+  padding: 7px 9px;
 }
 
 .session-log-mode-wrap {
@@ -1051,19 +1138,6 @@ kbd {
   font-size: 0.8rem;
   color: var(--muted);
   white-space: nowrap;
-}
-
-.session-log-pager {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding-top: 4px;
-  border-top: 1px solid var(--border);
-}
-
-.session-log-pager[hidden] {
-  display: none;
 }
 
 /* Modals */

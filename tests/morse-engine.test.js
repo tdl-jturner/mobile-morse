@@ -649,50 +649,64 @@ test('recordSessionLogEntry and updateSessionLogEntry manage newest-first order,
   assert.deepEqual(state.sessionLog, []);
 });
 
-test('paginateSessionLog paginates empty, exact page, multi-page, and clamped pages at 10 per page', () => {
-  assert.equal(engine.SESSION_LOG_PAGE_SIZE, 10);
+test('groupSessionLogByDay groups past 7 local calendar days with daily totals and weighted accuracy', () => {
+  assert.equal(engine.SESSION_LOG_DAYS, 7);
 
-  const empty = engine.paginateSessionLog([], 1);
+  const empty = engine.groupSessionLogByDay([]);
   assert.deepEqual(empty, {
-    items: [],
-    page: 1,
-    pageSize: 10,
-    totalItems: 0,
-    totalPages: 1,
-    hasPrev: false,
-    hasNext: false
+    days: [],
+    totalSessions: 0,
+    totalDurationMs: 0,
+    windowDays: 7
   });
 
-  const ten = Array.from({ length: 10 }, (_, i) => ({ id: i }));
-  const onePage = engine.paginateSessionLog(ten, 2);
-  assert.equal(onePage.page, 1);
-  assert.equal(onePage.totalPages, 1);
-  assert.equal(onePage.items.length, 10);
-  assert.equal(onePage.hasPrev, false);
-  assert.equal(onePage.hasNext, false);
+  // Fixed local noon reference: 2026-12-22 12:00 local time
+  const now = new Date(2026, 11, 22, 12, 0, 0).getTime();
+  const at = (dayOffset, hour, min) => new Date(2026, 11, 22 - dayOffset, hour, min, 0).getTime();
 
-  const twentyFive = Array.from({ length: 25 }, (_, i) => ({ id: i }));
-  const p1 = engine.paginateSessionLog(twentyFive, 0);
-  assert.equal(p1.page, 1);
-  assert.equal(p1.totalPages, 3);
-  assert.equal(p1.items.length, 10);
-  assert.equal(p1.items[0].id, 0);
-  assert.equal(p1.hasPrev, false);
-  assert.equal(p1.hasNext, true);
+  const entries = [
+    // Today (2 entries: 100s@90%, 300s@70% -> weighted = (9000+21000)/400 = 75%)
+    { mode: 'words', endedAt: at(0, 9, 0), durationMs: 100000, accuracyPct: 90 },
+    { mode: 'callsigns', endedAt: at(0, 11, 30), durationMs: 300000, accuracyPct: 70 },
+    // Yesterday (1 entry)
+    { mode: 'groups', endedAt: at(1, 18, 15), durationMs: 240000, accuracyPct: 95 },
+    // 6 days ago (boundary inside 7-day window; zero-duration unweighted avg = (80+100)/2 = 90%)
+    { mode: 'machine', endedAt: at(6, 0, 5), durationMs: 0, accuracyPct: 80 },
+    { mode: 'words', endedAt: at(6, 20, 0), durationMs: 0, accuracyPct: 100 },
+    // 7 days ago (excluded)
+    { mode: 'words', endedAt: at(7, 23, 59), durationMs: 120000, accuracyPct: 99 },
+    // Future (tomorrow, excluded)
+    { mode: 'words', endedAt: at(-1, 8, 0), durationMs: 60000, accuracyPct: 100 },
+    // Invalid / zero endedAt (excluded)
+    { mode: 'words', endedAt: 0, durationMs: 60000, accuracyPct: 100 },
+    { mode: 'words', endedAt: NaN, durationMs: 60000, accuracyPct: 100 }
+  ];
 
-  const p2 = engine.paginateSessionLog(twentyFive, 2);
-  assert.equal(p2.page, 2);
-  assert.equal(p2.items.length, 10);
-  assert.equal(p2.items[0].id, 10);
-  assert.equal(p2.hasPrev, true);
-  assert.equal(p2.hasNext, true);
+  const grouped = engine.groupSessionLogByDay(entries, { nowMs: now });
+  assert.equal(grouped.windowDays, 7);
+  assert.equal(grouped.totalSessions, 5);
+  assert.equal(grouped.totalDurationMs, 640000);
+  assert.equal(grouped.days.length, 3);
 
-  const p3 = engine.paginateSessionLog(twentyFive, 99);
-  assert.equal(p3.page, 3);
-  assert.equal(p3.items.length, 5);
-  assert.equal(p3.items[0].id, 20);
-  assert.equal(p3.hasPrev, true);
-  assert.equal(p3.hasNext, false);
+  // Day 0: Today (newest first within day)
+  assert.equal(grouped.days[0].dayKey, '2026-12-22');
+  assert.equal(grouped.days[0].sessionCount, 2);
+  assert.equal(grouped.days[0].totalDurationMs, 400000);
+  assert.equal(grouped.days[0].accuracyPct, 75);
+  assert.equal(grouped.days[0].entries[0].mode, 'callsigns');
+  assert.equal(grouped.days[0].entries[1].mode, 'words');
+
+  // Day 1: Yesterday
+  assert.equal(grouped.days[1].dayKey, '2026-12-21');
+  assert.equal(grouped.days[1].sessionCount, 1);
+  assert.equal(grouped.days[1].totalDurationMs, 240000);
+  assert.equal(grouped.days[1].accuracyPct, 95);
+
+  // Day 2: 6 days ago (unweighted fallback when durationMs === 0)
+  assert.equal(grouped.days[2].dayKey, '2026-12-16');
+  assert.equal(grouped.days[2].sessionCount, 2);
+  assert.equal(grouped.days[2].totalDurationMs, 0);
+  assert.equal(grouped.days[2].accuracyPct, 90);
 });
 
 test('storage persists valid sessionLog entries, drops malformed ones, and defaults missing log to empty array', () => {
