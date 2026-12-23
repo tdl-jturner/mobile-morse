@@ -411,13 +411,7 @@ body {
 
 .status-row-spread {
   justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 6px 10px;
-}
-
-.status-left {
-  display: inline-flex;
-  align-items: center;
+  flex-wrap: nowrap;
   gap: 8px;
 }
 
@@ -469,19 +463,11 @@ body {
   box-shadow: 0 0 10px 2px rgba(56, 189, 248, 0.7);
 }
 
-.status-text {
-  font-size: 0.8rem;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--muted);
-}
-
 .feedback-display {
   border-radius: 10px;
   border: 1px solid var(--border);
   background: var(--bg);
-  min-height: 82px;
+  min-height: 100px;
   padding: 10px 14px;
   display: flex;
   flex-direction: column;
@@ -515,10 +501,11 @@ body {
 
 .feedback-main {
   font-family: var(--font-mono);
-  font-size: 1.7rem;
+  font-size: clamp(1.25rem, 5.5vw, 1.7rem);
   font-weight: 800;
   letter-spacing: 0.02em;
   line-height: 1.15;
+  white-space: nowrap;
 }
 
 .feedback-icr .feedback-main {
@@ -541,6 +528,7 @@ body {
 .feedback-sub {
   font-family: var(--font-mono);
   font-size: 0.82rem;
+  line-height: 1.35;
   color: var(--muted);
 }
 
@@ -1363,6 +1351,10 @@ input[type="range"] {
   .metric-card-time,
   .metric-card-wide {
     grid-column: auto;
+  }
+
+  .feedback-display {
+    min-height: 104px;
   }
 
   .feedback-main {

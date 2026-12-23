@@ -84,7 +84,6 @@
     statSessionTime: document.getElementById('stat-session-time'),
     statConfig: document.getElementById('stat-config'),
     signalLamp: document.getElementById('signal-lamp'),
-    statusText: document.getElementById('status-text'),
     feedbackDisplay: document.getElementById('feedback-display'),
     feedbackMain: document.getElementById('feedback-main'),
     feedbackSub: document.getElementById('feedback-sub'),
@@ -98,7 +97,6 @@
     btnSkip: document.getElementById('btn-skip'),
     // Code Groups (group-by-group)
     cgLamp: document.getElementById('cg-lamp'),
-    cgStatus: document.getElementById('cg-status'),
     cgProgress: document.getElementById('cg-progress'),
     cgTimer: document.getElementById('cg-timer'),
     cgFeedback: document.getElementById('cg-feedback'),
@@ -114,7 +112,6 @@
     customWordsStatus: document.getElementById('custom-words-status'),
     btnSaveCustomWords: document.getElementById('btn-save-custom-words'),
     wordLamp: document.getElementById('word-lamp'),
-    wordStatus: document.getElementById('word-status'),
     wordProgress: document.getElementById('word-progress'),
     wordTimer: document.getElementById('word-timer'),
     wordFeedback: document.getElementById('word-feedback'),
@@ -126,7 +123,6 @@
     btnWordSkip: document.getElementById('btn-word-skip'),
     // US Callsigns
     callLamp: document.getElementById('call-lamp'),
-    callStatus: document.getElementById('call-status'),
     callProgress: document.getElementById('call-progress'),
     callTimer: document.getElementById('call-timer'),
     callFeedback: document.getElementById('call-feedback'),
@@ -185,7 +181,6 @@
       session: createItemSession(),
       label: 'group',
       lampEl: el.cgLamp,
-      statusEl: el.cgStatus,
       progressEl: el.cgProgress,
       timerEl: el.cgTimer,
       feedbackEl: el.cgFeedback,
@@ -208,7 +203,6 @@
       session: createItemSession(),
       label: 'word',
       lampEl: el.wordLamp,
-      statusEl: el.wordStatus,
       progressEl: el.wordProgress,
       timerEl: el.wordTimer,
       feedbackEl: el.wordFeedback,
@@ -226,13 +220,12 @@
           lastWord: session.lastItem
         });
       },
-      emptyMessage: { main: 'No matching words', sub: 'Pick another word set or raise Max Len', status: 'Empty Pool' }
+      emptyMessage: { main: 'No matching words', sub: 'Pick another word set or raise Max Len' }
     },
     callsigns: {
       session: createItemSession(),
       label: 'call',
       lampEl: el.callLamp,
-      statusEl: el.callStatus,
       progressEl: el.callProgress,
       timerEl: el.callTimer,
       feedbackEl: el.callFeedback,
@@ -283,13 +276,10 @@
     node.className = 'inline-message' + (kind ? ' is-' + kind : '');
   }
 
-  function setBoxFeedback(boxEl, mainEl, subEl, statusEl, kind, mainText, subText, statusLabel) {
+  function setBoxFeedback(boxEl, mainEl, subEl, kind, mainText, subText) {
     boxEl.className = 'feedback-display feedback-' + kind;
     mainEl.textContent = mainText;
     subEl.textContent = subText || '';
-    if (statusEl && statusLabel) {
-      statusEl.textContent = statusLabel;
-    }
   }
 
   function clearMachineTimers() {
@@ -397,7 +387,7 @@
       clearItemTimer(cfg.session);
       cfg.lampEl.classList.remove('is-sending');
       if (wasActive) {
-        cfg.statusEl.textContent = 'Stopped';
+        setBoxFeedback(cfg.feedbackEl, cfg.mainEl, cfg.subEl, 'idle', 'Stopped', 'Press Start to begin a new session');
       }
       updateModeControls(key);
     }
@@ -554,9 +544,9 @@
     var ch = state.currentChar;
     el.signalLamp.classList.add('is-sending');
     if (!isReplay) {
-      setBoxFeedback(el.feedbackDisplay, el.feedbackMain, el.feedbackSub, el.statusText, 'sending', '···', 'Listen & type your answer', 'Sending…');
-    } else {
-      el.statusText.textContent = 'Replaying…';
+      setBoxFeedback(el.feedbackDisplay, el.feedbackMain, el.feedbackSub, 'sending', 'Sending…', 'Listen & type your answer');
+    } else if (!state.missedCurrent || el.feedbackDisplay.classList.contains('feedback-idle')) {
+      setBoxFeedback(el.feedbackDisplay, el.feedbackMain, el.feedbackSub, 'sending', 'Replaying…', state.missedCurrent ? 'Try again · Space repeats · Enter skips & reveals' : 'Listen & type your answer');
     }
 
     var playInfo = synth.playCharacter(ch, {
@@ -569,9 +559,9 @@
       if (isRunning && state.currentChar === ch) {
         soundEndPerf = performance.now();
         if (!state.missedCurrent) {
-          el.statusText.textContent = 'Listen & Type';
-        } else {
-          el.statusText.textContent = 'Try Again';
+          el.feedbackMain.textContent = 'Type answer';
+        } else if (el.feedbackMain.textContent === 'Replaying…') {
+          el.feedbackMain.textContent = 'Try Again';
         }
       }
     });
@@ -608,7 +598,7 @@
       engine.markReplayed(state);
       playCurrentMachine(true);
     } else {
-      setBoxFeedback(el.feedbackDisplay, el.feedbackMain, el.feedbackSub, el.statusText, 'idle', 'Get Ready…', 'Space repeats · Enter skips & reveals', 'Starting');
+      setBoxFeedback(el.feedbackDisplay, el.feedbackMain, el.feedbackSub, 'idle', 'Get Ready…', 'Space repeats · Enter skips & reveals');
       scheduleNextMachine(220);
     }
   }
@@ -623,7 +613,7 @@
     synth.stop();
     el.signalLamp.classList.remove('is-sending');
     updateControlButtons();
-    setBoxFeedback(el.feedbackDisplay, el.feedbackMain, el.feedbackSub, el.statusText, 'idle', 'Paused', 'Press Start or Space to resume', 'Paused');
+    setBoxFeedback(el.feedbackDisplay, el.feedbackMain, el.feedbackSub, 'idle', 'Paused', 'Press Start or Space to resume');
   }
 
   function handleMachineReplay() {
@@ -647,11 +637,10 @@
     var pattern = data.formatMorseVisual(data.MORSE_CODE[res.target]);
     var score = state.charStats[res.target] ? state.charStats[res.target].accScore : engine.INITIAL_ACC_SCORE;
     setBoxFeedback(
-      el.feedbackDisplay, el.feedbackMain, el.feedbackSub, el.statusText,
+      el.feedbackDisplay, el.feedbackMain, el.feedbackSub,
       'skip',
       'Skipped: ' + data.getCharDisplayLabel(res.target),
-      (pattern ? 'Morse: ' + pattern + ' · ' : '') + 'Acc ' + score + '/5',
-      'Skipped'
+      (pattern ? 'Morse: ' + pattern + ' · ' : '') + 'Acc ' + score + '/5'
     );
     updateRtMeter(null);
     updateMetrics();
@@ -678,16 +667,16 @@
       var targetLabel = data.getCharDisplayLabel(res.target);
       var pattern = data.formatMorseVisual(data.MORSE_CODE[res.target]);
       if (res.afterMiss) {
-        setBoxFeedback(el.feedbackDisplay, el.feedbackMain, el.feedbackSub, el.statusText, 'slow', targetLabel + ' ✓', 'Recovered · Acc ' + res.accScore + '/5 · ' + pattern, 'Recovered');
+        setBoxFeedback(el.feedbackDisplay, el.feedbackMain, el.feedbackSub, 'slow', targetLabel + ' ✓', 'Recovered · Acc ' + res.accScore + '/5 · ' + pattern);
         updateRtMeter(null);
       } else if (res.afterReplay) {
-        setBoxFeedback(el.feedbackDisplay, el.feedbackMain, el.feedbackSub, el.statusText, 'slow', targetLabel + ' ✓', 'Correct (after replay) · Acc ' + res.accScore + '/5 · ' + pattern, 'Correct (Replay)');
+        setBoxFeedback(el.feedbackDisplay, el.feedbackMain, el.feedbackSub, 'slow', targetLabel + ' ✓', 'Correct (after replay) · Acc ' + res.accScore + '/5 · ' + pattern);
         updateRtMeter(null);
       } else if (res.isIcr) {
-        setBoxFeedback(el.feedbackDisplay, el.feedbackMain, el.feedbackSub, el.statusText, 'icr', targetLabel + ' · ' + res.rtMs + ' ms', 'Instant! · Acc ' + res.accScore + '/5 · Avg ' + res.avgRtMs + ' ms', 'Instant!');
+        setBoxFeedback(el.feedbackDisplay, el.feedbackMain, el.feedbackSub, 'icr', targetLabel + ' · ' + res.rtMs + ' ms', 'Instant! · Acc ' + res.accScore + '/5 · Avg ' + res.avgRtMs + ' ms');
         updateRtMeter(res.rtMs);
       } else {
-        setBoxFeedback(el.feedbackDisplay, el.feedbackMain, el.feedbackSub, el.statusText, 'slow', targetLabel + ' · ' + res.rtMs + ' ms', 'Correct · slow · Acc ' + res.accScore + '/5 · Avg ' + res.avgRtMs + ' ms', 'Correct (Slow)');
+        setBoxFeedback(el.feedbackDisplay, el.feedbackMain, el.feedbackSub, 'slow', targetLabel + ' · ' + res.rtMs + ' ms', 'Correct · slow · Acc ' + res.accScore + '/5 · Avg ' + res.avgRtMs + ' ms');
         updateRtMeter(res.rtMs);
       }
 
@@ -696,7 +685,7 @@
       updateControlButtons();
       scheduleNextMachine(getTiming().interCharMs);
     } else {
-      setBoxFeedback(el.feedbackDisplay, el.feedbackMain, el.feedbackSub, el.statusText, 'miss', 'Not ' + data.getCharDisplayLabel(res.typed), 'Try again · Space repeats · Enter skips & reveals', 'Wrong — Try Again');
+      setBoxFeedback(el.feedbackDisplay, el.feedbackMain, el.feedbackSub, 'miss', 'Not ' + data.getCharDisplayLabel(res.typed), 'Try again · Space repeats · Enter skips & reveals');
       updateRtMeter(null);
       updateMetrics();
       persist();
@@ -765,7 +754,8 @@
     if (!session.active || !session.current) return;
     var item = session.current;
     cfg.lampEl.classList.add('is-sending');
-    cfg.statusEl.textContent = 'Sending…';
+    cfg.feedbackEl.className = 'feedback-display feedback-sending';
+    cfg.mainEl.textContent = 'Sending…';
     synth.playSequence(item, {
       wpm: settings.wpm,
       effectiveWpm: settings.effectiveWpm,
@@ -776,7 +766,7 @@
     }, function () {
       if (!session.active || session.current !== item) return;
       cfg.lampEl.classList.remove('is-sending');
-      cfg.statusEl.textContent = 'Type answer';
+      cfg.mainEl.textContent = 'Type answer';
     });
   }
 
@@ -791,13 +781,13 @@
       updateModeTimerUI(key);
       syncSessionTimerTick();
       updateModeControls(key);
-      setBoxFeedback(cfg.feedbackEl, cfg.mainEl, cfg.subEl, cfg.statusEl, 'miss', cfg.emptyMessage.main, cfg.emptyMessage.sub, cfg.emptyMessage.status);
+      setBoxFeedback(cfg.feedbackEl, cfg.mainEl, cfg.subEl, 'miss', cfg.emptyMessage.main, cfg.emptyMessage.sub);
       return;
     }
     session.current = next;
     session.lastItem = next;
     cfg.inputEl.value = '';
-    setBoxFeedback(cfg.feedbackEl, cfg.mainEl, cfg.subEl, cfg.statusEl, 'sending', '···', 'Auto-submits on last char · Space replays · Enter skips', 'Sending…');
+    setBoxFeedback(cfg.feedbackEl, cfg.mainEl, cfg.subEl, 'sending', 'Sending…', 'Auto-submits on last char · Space replays · Enter skips');
     updateModeControls(key);
     playModeItem(key);
     focusNoScroll(cfg.inputEl);
@@ -845,11 +835,11 @@
     var expDisplay = data.formatTokenDisplay(graded.expected);
     var typedDisplay = data.formatTokenDisplay(graded.typed);
     if (graded.exactMatch) {
-      setBoxFeedback(cfg.feedbackEl, cfg.mainEl, cfg.subEl, cfg.statusEl, 'icr', expDisplay + ' ✓', 'Exact match', 'Correct');
+      setBoxFeedback(cfg.feedbackEl, cfg.mainEl, cfg.subEl, 'icr', expDisplay + ' ✓', 'Exact match');
     } else if (isSkip || graded.typed === '') {
-      setBoxFeedback(cfg.feedbackEl, cfg.mainEl, cfg.subEl, cfg.statusEl, 'skip', 'Skipped: ' + expDisplay, 'Moving to next…', 'Skipped');
+      setBoxFeedback(cfg.feedbackEl, cfg.mainEl, cfg.subEl, 'skip', 'Skipped: ' + expDisplay, 'Moving to next…');
     } else {
-      setBoxFeedback(cfg.feedbackEl, cfg.mainEl, cfg.subEl, cfg.statusEl, 'miss', expDisplay, 'You typed: ' + typedDisplay + ' · Diff: ' + renderItemDiffText(graded.charDiffs), 'Missed');
+      setBoxFeedback(cfg.feedbackEl, cfg.mainEl, cfg.subEl, 'miss', expDisplay, 'You typed: ' + typedDisplay + ' · Diff: ' + renderItemDiffText(graded.charDiffs));
       if (settings.errorBuzzOnMiss) synth.playErrorBuzz({ volume: settings.volume });
     }
 
