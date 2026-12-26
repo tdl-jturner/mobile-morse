@@ -777,22 +777,23 @@ body {
 
 /* Controls & Buttons */
 .control-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+  display: grid;
+  grid-template-columns: minmax(0, 0.78fr) minmax(0, 1.11fr) minmax(0, 1.11fr);
+  gap: 6px;
 }
 
 .btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 5px;
+  gap: 4px;
+  min-width: 0;
   min-height: 38px;
-  padding: 6px 10px;
+  padding: 6px 8px;
   border-radius: 8px;
   border: 1px solid transparent;
   font-family: var(--font-sans);
-  font-size: 0.86rem;
+  font-size: 0.84rem;
   font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
@@ -807,7 +808,6 @@ body {
 .btn-primary {
   background: var(--cyan);
   color: #08121d;
-  flex: 1 1 88px;
 }
 
 .btn-primary:hover:not(:disabled) {
@@ -827,7 +827,6 @@ body {
   background: var(--surface-elevated);
   border-color: var(--border);
   color: var(--text);
-  flex: 1 1 88px;
 }
 
 .btn-secondary:hover:not(:disabled) {
