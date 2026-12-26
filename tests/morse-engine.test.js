@@ -152,7 +152,7 @@ test('generateUsCallsign produces only FCC-valid US callsign formats filtered by
   assert.deepEqual([...max6Lens].sort(), [3, 4, 5, 6]);
 });
 
-test('gradeSingleItem diffs exact matches, mismatches, and blank skips', () => {
+test('gradeSingleItem diffs exact matches, mismatches, blank skips, and positional slot arrays', () => {
   const exact = words.gradeSingleItem('W1AW', 'w1aw');
   assert.equal(exact.exactMatch, true);
   assert.equal(exact.errorChars, 0);
@@ -166,6 +166,23 @@ test('gradeSingleItem diffs exact matches, mismatches, and blank skips', () => {
   const blank = words.gradeSingleItem('KM', '');
   assert.equal(blank.exactMatch, false);
   assert.equal(blank.errorChars, 2);
+
+  // Positional slot array with skipped empty box in the middle
+  const skippedMid = words.gradeSingleItem('K7PQR', ['k', '', 'P', 'X', 'r']);
+  assert.equal(skippedMid.exactMatch, false);
+  assert.equal(skippedMid.errorChars, 2);
+  assert.deepEqual(skippedMid.charDiffs, [
+    { expected: 'K', typed: 'K', ok: true },
+    { expected: '7', typed: null, ok: false },
+    { expected: 'P', typed: 'P', ok: true },
+    { expected: 'Q', typed: 'X', ok: false },
+    { expected: 'R', typed: 'R', ok: true }
+  ]);
+  assert.deepEqual(skippedMid.charResults.map((r) => r.ok), [true, false, true, false, true]);
+
+  const exactSlots = words.gradeSingleItem('W1AW', ['w', '1', 'a', 'w']);
+  assert.equal(exactSlots.exactMatch, true);
+  assert.equal(exactSlots.errorChars, 0);
 });
 
 test('generateSingleCodeGroup supports fixed lengths (1-5), Any (0 = random 1-5), and avoids immediate repeat', () => {

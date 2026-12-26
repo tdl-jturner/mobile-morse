@@ -9,7 +9,7 @@ A zero-build-step, mobile-first Vanilla HTML/CSS/JS Morse code trainer supportin
 - **Unified Effective Speed Model**: One prominent **Effective Speed** control drives both ARRL PARIS Farnsworth spacing between characters and the Single Character ICR target (`round(12000 / Effective WPM)`), paired with an independent **Character Speed** (`10–45 WPM`).
 - **Four Practice Modes**:
   - **Single Character**: Instant single-character feedback with reaction-time meter, 5-point accuracy scale (`+1` right, `−2` wrong), spoiler-free retries, failure buzzer, and adaptive frequency weighting.
-  - **Code Groups**: Group-by-group drills using your Settings character set, with fixed lengths `1–5` or `Any` (random `1–5`). Auto-submits on the last character with instant diff feedback and live accuracy percent; `Space` replays, `Enter` skips.
+  - **Code Groups**: Group-by-group drills using your Settings character set, with fixed lengths `1–5` or `Any` (random `1–5`). Box-per-character input lets you click any box to skip or change characters, auto-submits when every box is filled, and grades directly in the boxes (green = right, red = missed).
   - **Words**: Choose a word set — **All**, **States** (all 50 US abbreviations), **POTA** (on-air CW park exchanges), **QSO** abbreviations, or **Custom** words — with optional max word length (`Any`, `2–5`).
   - **US Callsigns**: FCC-valid US callsigns (`1×1`, `1×2`, `2×1`, `2×2`, `1×3`, and `2×3` excluding invalid `A*` 2×3 prefixes), filtered by max length (`Any`, `3–6`).
 - **Customizable Character Set**: Presets (`A–Z`, `0–9`, `A–Z + 0–9`, `.,?/`, `Prosigns`, `All 47`), custom input (supporting `<AR><SK><BT>` bracketed tokens), and individual character toggles.
@@ -22,8 +22,8 @@ A zero-build-step, mobile-first Vanilla HTML/CSS/JS Morse code trainer supportin
 | Key | Action |
 | --- | --- |
 | `Space` | Replay current item in any mode (or Start in Single Character) |
-| `Enter` | Skip & reveal current item in any mode |
-| Any other key | Submit answer in Single Character mode |
+| `Enter` | Submit partial answer (with blank boxes) or skip & reveal if empty |
+| `← / →` | Move between character boxes (or tap any box directly) |
 | `Esc` | Pause / Stop, return from Stats, or close modal |
 
 ## Prosign Key Mappings

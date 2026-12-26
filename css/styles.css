@@ -532,6 +532,20 @@ body {
   color: var(--muted);
 }
 
+.feedback-display.feedback-compact {
+  min-height: 64px;
+  padding: 8px 14px;
+  gap: 2px;
+}
+
+.feedback-display.feedback-compact .feedback-main {
+  font-size: 1.25rem;
+}
+
+.feedback-display.feedback-compact .feedback-sub:empty {
+  display: none;
+}
+
 /* Reaction-time meter */
 .rt-meter-wrap {
   display: flex;
@@ -585,6 +599,123 @@ body {
 /* Inputs & Textareas */
 .input-row {
   display: flex;
+}
+
+.char-box-stage {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 58px;
+}
+
+.char-box-sink {
+  position: absolute;
+  inset: 0;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  font-size: 16px;
+  pointer-events: none;
+}
+
+.char-boxes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  width: 100%;
+}
+
+.char-box {
+  appearance: none;
+  position: relative;
+  width: clamp(42px, 12.5vw, 54px);
+  height: 56px;
+  padding: 2px;
+  border-radius: 10px;
+  border: 2px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 1.35rem;
+  font-weight: 800;
+  line-height: 1;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  cursor: pointer;
+  user-select: none;
+  transition: border-color 0.14s ease, background-color 0.14s ease, box-shadow 0.14s ease, transform 0.08s ease;
+}
+
+.char-box:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.char-box.is-idle {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.char-box.is-focused {
+  border-color: var(--cyan);
+  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.28);
+}
+
+.char-box.is-ok {
+  border-color: rgba(16, 185, 129, 0.7);
+  background: var(--emerald-soft);
+  color: var(--emerald);
+}
+
+.char-box.is-miss {
+  border-color: rgba(239, 68, 68, 0.7);
+  background: var(--coral-soft);
+  color: #f87171;
+}
+
+.char-box-caret {
+  width: 2px;
+  height: 22px;
+  border-radius: 999px;
+  background: var(--cyan);
+  animation: charBoxCaretBlink 1s steps(2, start) infinite;
+}
+
+@keyframes charBoxCaretBlink {
+  0% { opacity: 1; }
+  50% { opacity: 0.15; }
+}
+
+.char-box-prosign {
+  font-size: 0.92rem;
+  letter-spacing: -0.02em;
+}
+
+.char-box-typed {
+  font-size: 0.68rem;
+  font-weight: 700;
+  line-height: 1;
+  text-decoration: line-through;
+  opacity: 0.78;
+}
+
+.char-box-expected {
+  font-size: 1.15rem;
+  font-weight: 800;
+  line-height: 1;
+  color: var(--text);
+}
+
+.char-box-expected.char-box-prosign {
+  font-size: 0.82rem;
 }
 
 .key-input {
@@ -655,14 +786,15 @@ body {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 5px;
   min-height: 38px;
-  padding: 6px 13px;
+  padding: 6px 10px;
   border-radius: 8px;
   border: 1px solid transparent;
   font-family: var(--font-sans);
-  font-size: 0.88rem;
+  font-size: 0.86rem;
   font-weight: 600;
+  white-space: nowrap;
   cursor: pointer;
   transition: background-color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
 }
@@ -675,7 +807,7 @@ body {
 .btn-primary {
   background: var(--cyan);
   color: #08121d;
-  flex: 1 1 110px;
+  flex: 1 1 88px;
 }
 
 .btn-primary:hover:not(:disabled) {
@@ -695,7 +827,7 @@ body {
   background: var(--surface-elevated);
   border-color: var(--border);
   color: var(--text);
-  flex: 1 1 110px;
+  flex: 1 1 88px;
 }
 
 .btn-secondary:hover:not(:disabled) {

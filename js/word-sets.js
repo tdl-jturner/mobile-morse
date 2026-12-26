@@ -211,16 +211,32 @@
 
   function gradeSingleItem(expected, typed) {
     var exp = String(expected == null ? '' : expected).toUpperCase().trim();
-    var act = String(typed == null ? '' : typed).toUpperCase().trim();
-    var maxLen = Math.max(exp.length, act.length);
+    var isSlotArray = Array.isArray(typed);
+    var actSlots = null;
+    var act = '';
+
+    if (isSlotArray) {
+      actSlots = [];
+      for (var s = 0; s < typed.length; s += 1) {
+        var rawSlot = typed[s] == null ? '' : String(typed[s]).toUpperCase().trim();
+        actSlots.push(rawSlot.length > 0 ? rawSlot[0] : null);
+      }
+      act = actSlots.map(function (c) { return c === null ? ' ' : c; }).join('').trim();
+    } else {
+      act = String(typed == null ? '' : typed).toUpperCase().trim();
+    }
+
+    var maxLen = isSlotArray ? Math.max(exp.length, actSlots.length) : Math.max(exp.length, act.length);
     var charDiffs = [];
     var charResults = [];
     var errorChars = 0;
 
     for (var i = 0; i < maxLen; i += 1) {
       var ec = i < exp.length ? exp[i] : null;
-      var ac = i < act.length ? act[i] : null;
-      var ok = ec !== null && ec === ac;
+      var ac = isSlotArray
+        ? (i < actSlots.length ? actSlots[i] : null)
+        : (i < act.length ? act[i] : null);
+      var ok = ec !== null && ac !== null && ec === ac;
       if (!ok) errorChars += 1;
       charDiffs.push({ expected: ec, typed: ac, ok: ok });
       if (ec !== null) {
@@ -231,7 +247,7 @@
     return {
       expected: exp,
       typed: act,
-      exactMatch: exp === act,
+      exactMatch: errorChars === 0 && exp.length > 0,
       errorChars: errorChars,
       charDiffs: charDiffs,
       charResults: charResults

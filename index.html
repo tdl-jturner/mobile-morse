@@ -177,15 +177,16 @@
             </div>
           </div>
 
-          <div id="cg-feedback" class="feedback-display feedback-idle">
+          <div id="cg-feedback" class="feedback-display feedback-compact feedback-idle">
             <div id="cg-feedback-main" class="feedback-main">Press Start</div>
-            <div id="cg-feedback-sub" class="feedback-sub">Auto-submits on last char · Space replays · Enter skips</div>
+            <div id="cg-feedback-sub" class="feedback-sub">Tap a box to skip or change</div>
           </div>
 
-          <div class="input-row">
+          <div class="char-box-stage">
+            <div id="cg-boxes" class="char-boxes" role="group" aria-label="Code group character boxes"></div>
             <input
               id="cg-input"
-              class="key-input"
+              class="char-box-sink"
               type="text"
               inputmode="text"
               autocomplete="off"
@@ -194,7 +195,6 @@
               spellcheck="false"
               enterkeyhint="next"
               aria-label="Type the code group you heard"
-              placeholder="Type group (Space = replay, Enter = skip)..."
             >
           </div>
 
@@ -255,15 +255,16 @@
             </div>
           </div>
 
-          <div id="word-feedback" class="feedback-display feedback-idle">
+          <div id="word-feedback" class="feedback-display feedback-compact feedback-idle">
             <div id="word-feedback-main" class="feedback-main">Press Start</div>
-            <div id="word-feedback-sub" class="feedback-sub">Auto-submits on last char · Space replays · Enter skips</div>
+            <div id="word-feedback-sub" class="feedback-sub">Tap a box to skip or change</div>
           </div>
 
-          <div class="input-row">
+          <div class="char-box-stage">
+            <div id="word-boxes" class="char-boxes" role="group" aria-label="Word character boxes"></div>
             <input
               id="word-input"
-              class="key-input"
+              class="char-box-sink"
               type="text"
               inputmode="text"
               autocomplete="off"
@@ -272,7 +273,6 @@
               spellcheck="false"
               enterkeyhint="next"
               aria-label="Type the word you heard"
-              placeholder="Type word (Space = replay, Enter = skip)..."
             >
           </div>
 
@@ -306,15 +306,16 @@
             </div>
           </div>
 
-          <div id="call-feedback" class="feedback-display feedback-idle">
+          <div id="call-feedback" class="feedback-display feedback-compact feedback-idle">
             <div id="call-feedback-main" class="feedback-main">Press Start</div>
-            <div id="call-feedback-sub" class="feedback-sub">Auto-submits on last char · Space replays · Enter skips</div>
+            <div id="call-feedback-sub" class="feedback-sub">Tap a box to skip or change</div>
           </div>
 
-          <div class="input-row">
+          <div class="char-box-stage">
+            <div id="call-boxes" class="char-boxes" role="group" aria-label="Callsign character boxes"></div>
             <input
               id="call-input"
-              class="key-input"
+              class="char-box-sink"
               type="text"
               inputmode="text"
               autocomplete="off"
@@ -323,7 +324,6 @@
               spellcheck="false"
               enterkeyhint="next"
               aria-label="Type the US callsign you heard"
-              placeholder="Type callsign (Space = replay, Enter = skip)..."
             >
           </div>
 
@@ -503,7 +503,7 @@
         <p>One unified <strong>Effective Speed</strong> drives both ARRL PARIS Farnsworth spacing between characters and the Single Character ICR target (<code>12000 / Effective WPM</code> ms). Keep <strong>Char Speed</strong> high (e.g. 25–30 WPM) to hear whole sounds instead of counting dits and dahs.</p>
         <ul class="help-list">
           <li><strong>Single Character</strong>: instant single-character drills with reaction-time feedback, a 5-point accuracy scale (<code>+1</code> right, <code>−2</code> wrong), and adaptive weighting.</li>
-          <li><strong>Code Groups</strong>: group-by-group drills using your Settings character set, with fixed lengths <code>1–5</code> or <code>Any</code> (random <code>1–5</code>). Auto-submits on the last character — no <code>Enter</code> needed.</li>
+          <li><strong>Code Groups</strong>: group-by-group drills using your Settings character set, with fixed lengths <code>1–5</code> or <code>Any</code> (random <code>1–5</code>). Tap any character box to skip or change it; auto-submits when every box is filled.</li>
           <li><strong>Words</strong>: choose a word set — <strong>All</strong>, <strong>States</strong> (all 50 US abbreviations), <strong>POTA</strong> (on-air CW park exchanges), <strong>QSO</strong> abbreviations, or <strong>Custom</strong> words — filtered by max length.</li>
           <li><strong>Callsigns</strong>: FCC-valid US callsigns (1×1, 1×2, 2×1, 2×2, 1×3, and 2×3 without invalid <code>A*</code> 2×3 prefixes), filtered by max length (<code>Any</code>, <code>3–6</code>).</li>
         </ul>
@@ -522,8 +522,8 @@
         <h3 class="settings-heading">Controls</h3>
         <div class="shortcut-table">
           <div><kbd>Space</kbd></div><div>Replay current item in any mode (or Start in Single Character)</div>
-          <div><kbd>Enter</kbd></div><div>Skip &amp; reveal current item in any mode</div>
-          <div><kbd>Any key</kbd></div><div>Submit answer in Single Character mode</div>
+          <div><kbd>Enter</kbd></div><div>Submit partial answer (with blanks) or skip &amp; reveal if empty</div>
+          <div><kbd>← / →</kbd></div><div>Move between character boxes (or tap any box directly)</div>
           <div><kbd>Esc</kbd></div><div>Pause / Stop, return from Stats, or close modal</div>
         </div>
       </div>

@@ -33,6 +33,9 @@
     return {
       active: false,
       current: null,
+      slots: [],
+      focusIdx: 0,
+      gradedDiffs: null,
       count: 0,
       errors: 0,
       totalChars: 0,
@@ -40,6 +43,7 @@
       logged: false,
       lastItem: null,
       nextTimer: null,
+      submitTimer: null,
       timer: engine.createSessionTimer()
     };
   }
@@ -101,6 +105,7 @@
     cgFeedback: document.getElementById('cg-feedback'),
     cgFeedbackMain: document.getElementById('cg-feedback-main'),
     cgFeedbackSub: document.getElementById('cg-feedback-sub'),
+    cgBoxes: document.getElementById('cg-boxes'),
     cgInput: document.getElementById('cg-input'),
     btnCgStart: document.getElementById('btn-cg-start'),
     btnCgReplay: document.getElementById('btn-cg-replay'),
@@ -116,6 +121,7 @@
     wordFeedback: document.getElementById('word-feedback'),
     wordFeedbackMain: document.getElementById('word-feedback-main'),
     wordFeedbackSub: document.getElementById('word-feedback-sub'),
+    wordBoxes: document.getElementById('word-boxes'),
     wordInput: document.getElementById('word-input'),
     btnWordStart: document.getElementById('btn-word-start'),
     btnWordReplay: document.getElementById('btn-word-replay'),
@@ -127,6 +133,7 @@
     callFeedback: document.getElementById('call-feedback'),
     callFeedbackMain: document.getElementById('call-feedback-main'),
     callFeedbackSub: document.getElementById('call-feedback-sub'),
+    callBoxes: document.getElementById('call-boxes'),
     callInput: document.getElementById('call-input'),
     btnCallStart: document.getElementById('btn-call-start'),
     btnCallReplay: document.getElementById('btn-call-replay'),
@@ -181,10 +188,14 @@
       feedbackEl: el.cgFeedback,
       mainEl: el.cgFeedbackMain,
       subEl: el.cgFeedbackSub,
+      boxesEl: el.cgBoxes,
       inputEl: el.cgInput,
       startBtn: el.btnCgStart,
       replayBtn: el.btnCgReplay,
       skipBtn: el.btnCgSkip,
+      getPreviewLength: function () {
+        return settings.groupLength > 0 ? settings.groupLength : 4;
+      },
       generateNext: function (session) {
         return words.generateSingleCodeGroup({
           chars: state.activeChars.slice(),
@@ -203,10 +214,14 @@
       feedbackEl: el.wordFeedback,
       mainEl: el.wordFeedbackMain,
       subEl: el.wordFeedbackSub,
+      boxesEl: el.wordBoxes,
       inputEl: el.wordInput,
       startBtn: el.btnWordStart,
       replayBtn: el.btnWordReplay,
       skipBtn: el.btnWordSkip,
+      getPreviewLength: function () {
+        return settings.wordMaxLength > 0 ? settings.wordMaxLength : 4;
+      },
       generateNext: function (session) {
         return words.pickNextWord({
           wordSet: settings.wordSet,
@@ -226,10 +241,14 @@
       feedbackEl: el.callFeedback,
       mainEl: el.callFeedbackMain,
       subEl: el.callFeedbackSub,
+      boxesEl: el.callBoxes,
       inputEl: el.callInput,
       startBtn: el.btnCallStart,
       replayBtn: el.btnCallReplay,
       skipBtn: el.btnCallSkip,
+      getPreviewLength: function () {
+        return settings.callsignMaxLength > 0 ? settings.callsignMaxLength : 5;
+      },
       generateNext: function () {
         return words.generateUsCallsign(Math.random, settings.callsignMaxLength);
       },
@@ -272,7 +291,8 @@
   }
 
   function setBoxFeedback(boxEl, mainEl, subEl, kind, mainText, subText) {
-    boxEl.className = 'feedback-display feedback-' + kind;
+    var isCompact = boxEl.classList.contains('feedback-compact');
+    boxEl.className = 'feedback-display' + (isCompact ? ' feedback-compact' : '') + ' feedback-' + kind;
     mainEl.textContent = mainText;
     subEl.textContent = subText || '';
   }
@@ -286,6 +306,10 @@
     if (session.nextTimer !== null) {
       clearTimeout(session.nextTimer);
       session.nextTimer = null;
+    }
+    if (session.submitTimer !== null) {
+      clearTimeout(session.submitTimer);
+      session.submitTimer = null;
     }
   }
 
@@ -385,6 +409,7 @@
         setBoxFeedback(cfg.feedbackEl, cfg.mainEl, cfg.subEl, 'idle', 'Stopped', 'Press Start to begin a new session');
       }
       updateModeControls(key);
+      renderModeBoxes(key);
     }
     if (changed) persist();
     synth.stop();
@@ -464,6 +489,7 @@
 
     for (var mk = 0; mk < ITEM_MODE_KEYS.length; mk += 1) {
       updateModeProgress(ITEM_MODE_KEYS[mk]);
+      renderModeBoxes(ITEM_MODE_KEYS[mk]);
     }
   }
 
@@ -707,23 +733,109 @@
     return Math.max(0, Math.round(((session.totalChars - session.errorChars) / session.totalChars) * 100)) + '% acc';
   }
 
-  function renderItemDiffText(diffs) {
-    var hasProsign = false;
-    for (var p = 0; p < diffs.length; p += 1) {
-      if ((diffs[p].expected && data.getProsignInfo(diffs[p].expected)) ||
-          (diffs[p].typed && data.getProsignInfo(diffs[p].typed))) {
-        hasProsign = true;
-        break;
+  function hasAnyTypedSlot(session) {
+    if (!session || !Array.isArray(session.slots)) return false;
+    for (var i = 0; i < session.slots.length; i += 1) {
+      if (session.slots[i] !== '') return true;
+    }
+    return false;
+  }
+
+  function areAllSlotsFilled(session) {
+    if (!session || !Array.isArray(session.slots) || session.slots.length === 0) return false;
+    for (var i = 0; i < session.slots.length; i += 1) {
+      if (session.slots[i] === '') return false;
+    }
+    return true;
+  }
+
+  function formatBoxChar(ch) {
+    var prosign = data.getProsignInfo(ch);
+    return {
+      text: prosign ? prosign.name : ch,
+      isProsign: !!prosign
+    };
+  }
+
+  function renderModeBoxes(key) {
+    var cfg = ITEM_MODES[key];
+    if (!cfg || !cfg.boxesEl) return;
+    var session = cfg.session;
+    var frag = document.createDocumentFragment();
+
+    if (session.gradedDiffs && session.gradedDiffs.length > 0) {
+      for (var g = 0; g < session.gradedDiffs.length; g += 1) {
+        var diff = session.gradedDiffs[g];
+        var gBox = document.createElement('button');
+        gBox.type = 'button';
+        gBox.disabled = true;
+        gBox.className = 'char-box ' + (diff.ok ? 'is-ok' : 'is-miss');
+        var expChar = diff.expected !== null ? diff.expected : (diff.typed || '');
+        var expFmt = formatBoxChar(expChar);
+        if (diff.ok) {
+          var okSpan = document.createElement('span');
+          if (expFmt.isProsign) okSpan.className = 'char-box-prosign';
+          okSpan.textContent = expFmt.text;
+          gBox.appendChild(okSpan);
+          gBox.setAttribute('aria-label', 'Correct: ' + data.getCharDisplayLabel(expChar));
+        } else if (diff.typed !== null && diff.expected !== null) {
+          var typFmt = formatBoxChar(diff.typed);
+          var typSpan = document.createElement('span');
+          typSpan.className = 'char-box-typed';
+          typSpan.textContent = typFmt.text;
+          var expSpan = document.createElement('span');
+          expSpan.className = 'char-box-expected' + (expFmt.isProsign ? ' char-box-prosign' : '');
+          expSpan.textContent = expFmt.text;
+          gBox.appendChild(typSpan);
+          gBox.appendChild(expSpan);
+          gBox.setAttribute('aria-label', 'Wrong: typed ' + data.getCharDisplayLabel(diff.typed) + ', expected ' + data.getCharDisplayLabel(diff.expected));
+        } else {
+          var missSpan = document.createElement('span');
+          if (expFmt.isProsign) missSpan.className = 'char-box-prosign';
+          missSpan.textContent = expFmt.text;
+          gBox.appendChild(missSpan);
+          gBox.setAttribute('aria-label', 'Missed: ' + data.getCharDisplayLabel(expChar));
+        }
+        frag.appendChild(gBox);
+      }
+    } else if (session.active && session.current) {
+      for (var i = 0; i < session.slots.length; i += 1) {
+        var val = session.slots[i];
+        var isFocused = i === session.focusIdx;
+        var box = document.createElement('button');
+        box.type = 'button';
+        box.tabIndex = -1;
+        box.dataset.boxIndex = String(i);
+        box.className = 'char-box' + (isFocused ? ' is-focused' : '');
+        box.setAttribute('aria-label', 'Character ' + (i + 1) + (val ? ': ' + data.getCharDisplayLabel(val) : ': empty'));
+        if (val) {
+          var fmt = formatBoxChar(val);
+          var chSpan = document.createElement('span');
+          if (fmt.isProsign) chSpan.className = 'char-box-prosign';
+          chSpan.textContent = fmt.text;
+          box.appendChild(chSpan);
+        } else if (isFocused) {
+          var caret = document.createElement('span');
+          caret.className = 'char-box-caret';
+          caret.setAttribute('aria-hidden', 'true');
+          box.appendChild(caret);
+        }
+        frag.appendChild(box);
+      }
+    } else {
+      var previewLen = cfg.getPreviewLength();
+      for (var p = 0; p < previewLen; p += 1) {
+        var idleBox = document.createElement('button');
+        idleBox.type = 'button';
+        idleBox.disabled = true;
+        idleBox.className = 'char-box is-idle';
+        idleBox.setAttribute('aria-hidden', 'true');
+        frag.appendChild(idleBox);
       }
     }
-    var parts = [];
-    for (var i = 0; i < diffs.length; i += 1) {
-      var d = diffs[i];
-      var expLabel = d.expected !== null ? (hasProsign ? data.formatTokenDisplay(d.expected) : d.expected) : null;
-      var typLabel = d.typed !== null ? (hasProsign ? data.formatTokenDisplay(d.typed) : d.typed) : '?';
-      parts.push(d.ok ? expLabel : ('[' + (expLabel !== null ? expLabel : typLabel) + ']'));
-    }
-    return parts.join(hasProsign ? ' ' : '');
+
+    cfg.boxesEl.innerHTML = '';
+    cfg.boxesEl.appendChild(frag);
   }
 
   function updateModeProgress(key) {
@@ -736,10 +848,13 @@
   function updateModeControls(key) {
     var cfg = ITEM_MODES[key];
     var active = cfg.session.active;
+    var hasCurrent = active && !!cfg.session.current && !cfg.session.gradedDiffs;
+    var hasTyped = hasCurrent && hasAnyTypedSlot(cfg.session);
     cfg.startBtn.textContent = active ? 'Stop' : 'Start';
     cfg.startBtn.classList.toggle('is-running', active);
-    cfg.replayBtn.disabled = !active || !cfg.session.current;
-    cfg.skipBtn.disabled = !active || !cfg.session.current;
+    cfg.replayBtn.disabled = !hasCurrent;
+    cfg.skipBtn.disabled = !hasCurrent;
+    cfg.skipBtn.innerHTML = hasTyped ? 'Submit <kbd>Enter</kbd>' : 'Skip <kbd>Enter</kbd>';
   }
 
   function playModeItem(key) {
@@ -748,7 +863,8 @@
     if (!session.active || !session.current) return;
     var item = session.current;
     cfg.lampEl.classList.add('is-sending');
-    cfg.feedbackEl.className = 'feedback-display feedback-sending';
+    var isCompact = cfg.feedbackEl.classList.contains('feedback-compact');
+    cfg.feedbackEl.className = 'feedback-display' + (isCompact ? ' feedback-compact' : '') + ' feedback-sending';
     cfg.mainEl.textContent = 'Sending…';
     synth.playSequence(item, {
       wpm: settings.wpm,
@@ -771,17 +887,28 @@
     var next = cfg.generateNext(session);
     if (!next && cfg.emptyMessage) {
       session.active = false;
+      session.current = null;
+      session.slots = [];
+      session.gradedDiffs = null;
       engine.resetSessionTimer(session.timer);
       updateModeTimerUI(key);
       syncSessionTimerTick();
       updateModeControls(key);
+      renderModeBoxes(key);
       setBoxFeedback(cfg.feedbackEl, cfg.mainEl, cfg.subEl, 'miss', cfg.emptyMessage.main, cfg.emptyMessage.sub);
       return;
     }
     session.current = next;
     session.lastItem = next;
+    session.slots = [];
+    for (var i = 0; i < next.length; i += 1) {
+      session.slots.push('');
+    }
+    session.focusIdx = 0;
+    session.gradedDiffs = null;
     cfg.inputEl.value = '';
-    setBoxFeedback(cfg.feedbackEl, cfg.mainEl, cfg.subEl, 'sending', 'Sending…', 'Auto-submits on last char · Space replays · Enter skips');
+    setBoxFeedback(cfg.feedbackEl, cfg.mainEl, cfg.subEl, 'sending', 'Sending…', 'Space replays · Enter skips');
+    renderModeBoxes(key);
     updateModeControls(key);
     playModeItem(key);
     focusNoScroll(cfg.inputEl);
@@ -811,33 +938,38 @@
     clearItemTimer(session);
     synth.stop();
     cfg.lampEl.classList.remove('is-sending');
-
-    var rawTyped = isSkip ? '' : cfg.inputEl.value;
     cfg.inputEl.value = '';
+
+    var rawTyped = isSkip ? [] : session.slots.slice();
+    if (isSkip) {
+      for (var s = 0; s < session.current.length; s += 1) {
+        rawTyped.push('');
+      }
+    }
 
     var graded = words.gradeSingleItem(session.current, rawTyped);
     session.count += 1;
     session.totalChars += graded.expected.length;
     session.errorChars += graded.errorChars;
     if (!graded.exactMatch) session.errors += 1;
+    session.gradedDiffs = graded.charDiffs;
 
     for (var i = 0; i < graded.charResults.length; i += 1) {
       engine.recordGradedChar(state, graded.charResults[i].char, graded.charResults[i].ok);
     }
     persist();
 
-    var expDisplay = data.formatTokenDisplay(graded.expected);
-    var typedDisplay = data.formatTokenDisplay(graded.typed);
     if (graded.exactMatch) {
-      setBoxFeedback(cfg.feedbackEl, cfg.mainEl, cfg.subEl, 'icr', expDisplay + ' ✓', 'Exact match');
+      setBoxFeedback(cfg.feedbackEl, cfg.mainEl, cfg.subEl, 'icr', 'Correct ✓', '');
     } else if (isSkip || graded.typed === '') {
-      setBoxFeedback(cfg.feedbackEl, cfg.mainEl, cfg.subEl, 'skip', 'Skipped: ' + expDisplay, 'Moving to next…');
+      setBoxFeedback(cfg.feedbackEl, cfg.mainEl, cfg.subEl, 'skip', 'Skipped', '');
     } else {
-      setBoxFeedback(cfg.feedbackEl, cfg.mainEl, cfg.subEl, 'miss', expDisplay, 'You typed: ' + typedDisplay + ' · Diff: ' + renderItemDiffText(graded.charDiffs));
+      setBoxFeedback(cfg.feedbackEl, cfg.mainEl, cfg.subEl, 'miss', graded.errorChars + ' missed', '');
       if (settings.errorBuzzOnMiss) synth.playErrorBuzz({ volume: settings.volume });
     }
 
     session.current = null;
+    renderModeBoxes(key);
     updateModeProgress(key);
     updateModeControls(key);
 
@@ -851,6 +983,114 @@
   function submitModeAnswer(key) { gradeAndAdvanceItem(key, false); }
   function skipModeItem(key) { gradeAndAdvanceItem(key, true); }
 
+  function handleModeEnter(key) {
+    var cfg = ITEM_MODES[key];
+    var session = cfg && cfg.session;
+    if (!session || !session.active || !session.current || session.gradedDiffs) return;
+    if (hasAnyTypedSlot(session)) {
+      submitModeAnswer(key);
+    } else {
+      skipModeItem(key);
+    }
+  }
+
+  function handleModeCharInput(key, rawStr) {
+    var cfg = ITEM_MODES[key];
+    var session = cfg && cfg.session;
+    if (!session || !session.active || !session.current || session.gradedDiffs) return;
+    if (!rawStr) return;
+
+    for (var i = 0; i < rawStr.length; i += 1) {
+      var rawCh = rawStr[i];
+      if (rawCh === ' ') {
+        synth.unlock();
+        playModeItem(key);
+        return;
+      }
+      if (rawCh === '\n' || rawCh === '\r') {
+        handleModeEnter(key);
+        return;
+      }
+      var ch = data.normalizeAnswerChar(rawCh);
+      if (!ch) continue;
+
+      if (session.submitTimer !== null) {
+        clearTimeout(session.submitTimer);
+        session.submitTimer = null;
+      }
+
+      var typedIdx = session.focusIdx;
+      session.slots[typedIdx] = ch;
+
+      if (areAllSlotsFilled(session)) {
+        renderModeBoxes(key);
+        updateModeControls(key);
+        session.submitTimer = setTimeout(function () {
+          session.submitTimer = null;
+          submitModeAnswer(key);
+        }, 90);
+        return;
+      }
+
+      var nextIdx = -1;
+      for (var r = typedIdx + 1; r < session.slots.length; r += 1) {
+        if (session.slots[r] === '') {
+          nextIdx = r;
+          break;
+        }
+      }
+      if (nextIdx === -1) {
+        for (var l = 0; l < session.slots.length; l += 1) {
+          if (session.slots[l] === '') {
+            nextIdx = l;
+            break;
+          }
+        }
+      }
+      if (nextIdx !== -1) {
+        session.focusIdx = nextIdx;
+      }
+    }
+
+    cfg.subEl.textContent = hasAnyTypedSlot(session)
+      ? 'Space replays · Enter submits'
+      : 'Space replays · Enter skips';
+    renderModeBoxes(key);
+    updateModeControls(key);
+  }
+
+  function handleModeBackspace(key) {
+    var cfg = ITEM_MODES[key];
+    var session = cfg && cfg.session;
+    if (!session || !session.active || !session.current || session.gradedDiffs) return;
+    if (session.submitTimer !== null) {
+      clearTimeout(session.submitTimer);
+      session.submitTimer = null;
+    }
+    if (session.slots[session.focusIdx] !== '') {
+      session.slots[session.focusIdx] = '';
+    } else if (session.focusIdx > 0) {
+      session.focusIdx -= 1;
+      session.slots[session.focusIdx] = '';
+    }
+    cfg.subEl.textContent = hasAnyTypedSlot(session)
+      ? 'Space replays · Enter submits'
+      : 'Space replays · Enter skips';
+    renderModeBoxes(key);
+    updateModeControls(key);
+  }
+
+  function handleModeArrow(key, delta) {
+    var cfg = ITEM_MODES[key];
+    var session = cfg && cfg.session;
+    if (!session || !session.active || !session.current || session.gradedDiffs) return;
+    var nextIdx = Math.max(0, Math.min(session.slots.length - 1, session.focusIdx + delta));
+    if (nextIdx !== session.focusIdx) {
+      session.focusIdx = nextIdx;
+      renderModeBoxes(key);
+    }
+  }
+
   function bindModeControls(key) {
     var cfg = ITEM_MODES[key];
     cfg.startBtn.addEventListener('click', function () {
@@ -863,13 +1103,22 @@
       focusNoScroll(cfg.inputEl);
     });
     cfg.skipBtn.addEventListener('click', function () {
-      skipModeItem(key);
+      handleModeEnter(key);
+      focusNoScroll(cfg.inputEl);
+    });
+    cfg.boxesEl.addEventListener('click', function (e) {
+      var box = e.target.closest('.char-box[data-box-index]');
+      if (!box) return;
+      var session = cfg.session;
+      if (!session.active || !session.current || session.gradedDiffs) return;
+      session.focusIdx = Number(box.dataset.boxIndex);
+      renderModeBoxes(key);
       focusNoScroll(cfg.inputEl);
     });
     cfg.inputEl.addEventListener('keydown', function (e) {
       if (e.key === ' ' || e.code === 'Space') {
         e.preventDefault();
-        if (cfg.session.active && cfg.session.current) {
+        if (cfg.session.active && cfg.session.current && !cfg.session.gradedDiffs) {
           synth.unlock();
           playModeItem(key);
         }
@@ -877,30 +1126,38 @@
       }
       if (e.key === 'Enter') {
         e.preventDefault();
-        skipModeItem(key);
+        handleModeEnter(key);
+        return;
+      }
+      if (e.key === 'Backspace') {
+        e.preventDefault();
+        handleModeBackspace(key);
+        return;
+      }
+      if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        handleModeArrow(key, -1);
+        return;
+      }
+      if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        handleModeArrow(key, 1);
       }
     });
     cfg.inputEl.addEventListener('beforeinput', function (e) {
       if (e.inputType === 'insertLineBreak' || e.inputType === 'insertParagraph') {
         e.preventDefault();
-        skipModeItem(key);
+        handleModeEnter(key);
+      } else if (e.inputType === 'deleteContentBackward') {
+        e.preventDefault();
+        handleModeBackspace(key);
       }
     });
     cfg.inputEl.addEventListener('input', function () {
-      if (cfg.inputEl.value.indexOf(' ') !== -1) {
-        cfg.inputEl.value = cfg.inputEl.value.replace(/\s+/g, '');
-        if (cfg.session.active && cfg.session.current) {
-          synth.unlock();
-          playModeItem(key);
-        }
-        return;
-      }
-      var session = cfg.session;
-      if (!session.active || !session.current) return;
-      var cleaned = cfg.inputEl.value.trim();
-      if (cleaned.length >= session.current.length) {
-        submitModeAnswer(key);
-      }
+      var val = cfg.inputEl.value;
+      if (!val) return;
+      cfg.inputEl.value = '';
+      handleModeCharInput(key, val);
     });
   }
 
@@ -1351,6 +1608,7 @@
   for (var cgl = 0; cgl < cgLenButtons.length; cgl += 1) {
     cgLenButtons[cgl].addEventListener('click', function (e) {
       if (ITEM_MODES.groups.session.active) stopAllModes();
+      ITEM_MODES.groups.session.gradedDiffs = null;
       settings.groupLength = Number(e.currentTarget.dataset.cgLen);
       syncModeConfigUI();
       persist();
@@ -1361,6 +1619,7 @@
   for (var ws = 0; ws < wordSetButtons.length; ws += 1) {
     wordSetButtons[ws].addEventListener('click', function (e) {
       if (ITEM_MODES.words.session.active) stopAllModes();
+      ITEM_MODES.words.session.gradedDiffs = null;
       settings.wordSet = e.currentTarget.dataset.wordSet;
       syncModeConfigUI();
       persist();
@@ -1369,6 +1628,7 @@
   for (var wl = 0; wl < wordLenButtons.length; wl += 1) {
     wordLenButtons[wl].addEventListener('click', function (e) {
       if (ITEM_MODES.words.session.active) stopAllModes();
+      ITEM_MODES.words.session.gradedDiffs = null;
       settings.wordMaxLength = Number(e.currentTarget.dataset.wordLen);
       syncModeConfigUI();
       persist();
@@ -1389,6 +1649,7 @@
   for (var cl = 0; cl < callLenButtons.length; cl += 1) {
     callLenButtons[cl].addEventListener('click', function (e) {
       if (ITEM_MODES.callsigns.session.active) stopAllModes();
+      ITEM_MODES.callsigns.session.gradedDiffs = null;
       settings.callsignMaxLength = Number(e.currentTarget.dataset.callLen);
       syncModeConfigUI();
       persist();
@@ -1549,7 +1810,7 @@
     if (settings.practiceMode !== 'machine') {
       if (e.key === 'Escape') { e.preventDefault(); stopAllModes(); return; }
       var modeCfg = ITEM_MODES[settings.practiceMode];
-      if (!isField && modeCfg && modeCfg.session.active && modeCfg.session.current) {
+      if (!isField && modeCfg && modeCfg.session.active && modeCfg.session.current && !modeCfg.session.gradedDiffs) {
         if (e.key === ' ' || e.code === 'Space') {
           e.preventDefault();
           synth.unlock();
@@ -1557,7 +1818,23 @@
           focusNoScroll(modeCfg.inputEl);
         } else if (e.key === 'Enter') {
           e.preventDefault();
-          skipModeItem(settings.practiceMode);
+          handleModeEnter(settings.practiceMode);
+          focusNoScroll(modeCfg.inputEl);
+        } else if (e.key === 'Backspace') {
+          e.preventDefault();
+          handleModeBackspace(settings.practiceMode);
+          focusNoScroll(modeCfg.inputEl);
+        } else if (e.key === 'ArrowLeft') {
+          e.preventDefault();
+          handleModeArrow(settings.practiceMode, -1);
+          focusNoScroll(modeCfg.inputEl);
+        } else if (e.key === 'ArrowRight') {
+          e.preventDefault();
+          handleModeArrow(settings.practiceMode, 1);
+          focusNoScroll(modeCfg.inputEl);
+        } else if (e.key && e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+          e.preventDefault();
+          handleModeCharInput(settings.practiceMode, e.key);
           focusNoScroll(modeCfg.inputEl);
         }
       }
